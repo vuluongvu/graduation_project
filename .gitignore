@@ -20,6 +20,7 @@ __pycache__/
 # Datasets and training output
 dataset/
 datasets/
+dataset2
 runs/
 *.pt
 *.pth
