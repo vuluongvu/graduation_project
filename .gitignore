@@ -22,6 +22,8 @@ dataset/
 datasets/
 dataset2
 runs/
+outputs/
 *.pt
 *.pth
 *.onnx
+*.zip

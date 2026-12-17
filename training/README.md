@@ -1,15 +1,17 @@
-# YOLO11s Helmet Detection Training (`clean_v8`)
+# Helmet Violation Detection (`v10_3class` — Single YOLO11s Model)
 
-Street-level (~65°) motorcycle helmet detection with Vietnamese half-shell helmet support (`0: no_helmet`, `1: helmet`), matching the exact `helmet_v8_11s` Colab training recipe and runnable directly on a local NVIDIA GPU (e.g., RTX 3050 6 GB Laptop).
+Minimal, single-model 3-class helmet violation detector (`0: no_helmet`, `1: helmet`, `2: bike_with_rider`).  
+Training is performed on **Google Colab** (`train_helmet_v10_colab.ipynb`); this branch contains only **local inference**, **evaluation**, and the **Colab notebook** (no local training scripts).
 
 ## Directory Layout
 
-- `training/dataset/` — Clean `v8` dataset (`2,507` images: `2,009` train / `265` val / `233` test; `data.yaml`, `images/`, `labels/`). Gitignored.
-- `training/runs/helmet_v8_11s/` — Pre-trained Colab `v8` weights (`weights/best.pt`, Epoch 49: `VAL mAP50=0.887`, `TEST mAP50=0.934`) and training curves. Gitignored.
-- `training/train.py` & `training/train.cmd` — Local training entrypoint using the exact `v8` hyperparameters (`YOLO11s`, `AdamW`, cosine LR, `close_mosaic=15`, auto-VRAM `imgsz`/`batch` scaling) + automatic `val`/`test` evaluation.
-- `training/eval.py` — Standalone `val` / `test` evaluation script.
-- `training/predict_two_stage.py` — Two-stage inference pipeline (`COCO yolo11s motorcycle -> expanded crop -> v8 helmet + ByteTrack`) that filters out pedestrians.
-- `training/train_helmet_v8_colab.ipynb` — Google Colab notebook used to train `helmet_v8_11s`.
+- `training/train_helmet_v10_colab.ipynb` — Google Colab training notebook (`YOLO11s`, `1024px`, `AdamW`, cosine LR, `80 epochs`, Drive backup).
+- `training/predict.py` — Standalone 1-model inference module & CLI (`HelmetDetector`, image / folder / video / webcam + ByteTrack violation confirmation). Pedestrians and empty parked motorcycles are filtered out using the `bike_with_rider` class.
+- `training/eval.py` — Standalone `val` / `test` evaluation script (`1024px`, 3-class metrics).
+- `training/setup.cmd` — Creates `training/.venv` and installs PyTorch CUDA + Ultralytics.
+- `training/dataset/` — Clean `v10_3class` dataset (`1,707` images: `1,240 train / 234 val / 233 test`). **Gitignored**.
+- `training/runs/helmet_v10_3class_11s/` — Trained Colab `best.pt` weights (`18.3 MB`). **Gitignored**.
+- `training/outputs/` — Saved inference renders (`predict.py`). **Gitignored**.
 
 ## Quick Start (PowerShell from repository root)
 
@@ -19,35 +21,31 @@ Street-level (~65°) motorcycle helmet detection with Vietnamese half-shell helm
 .\training\setup.cmd
 ```
 
-### 2. Full local training (exact `v8` recipe)
+### 2. Run 1-model inference (image, folder, video, or webcam)
 
 ```powershell
-.\training\train.cmd
+# Image or folder (saves annotated output under training/outputs/)
+.\training\.venv\Scripts\python.exe .\training\predict.py --source path\to\image_or_folder
+
+# Video file with ByteTrack confirmation (`--no-save` to only print stats)
+.\training\.venv\Scripts\python.exe .\training\predict.py --source path\to\video.mp4
+
+# Webcam stream
+.\training\.venv\Scripts\python.exe .\training\predict.py --source 0 --show
 ```
 
-`train.py` automatically selects a safe micro-batch for your GPU VRAM (e.g., `imgsz=960, batch=4, workers=2` on RTX 3050 6 GB; `imgsz=960, batch=8, workers=4` on Colab T4 15 GB) while Ultralytics `nbs=64` accumulates gradients to preserve the exact effective batch size of 64.
-
-### 3. Fast 1-epoch smoke test on local GPU
-
-```powershell
-.\training\train.cmd --epochs 1 --fraction 0.05 --name smoke_check --exist-ok --no-eval
-```
-
-### 4. Evaluate `v8 best.pt` on `val` and `test`
+### 3. Evaluate `best.pt` on `val` and `test`
 
 ```powershell
 .\training\.venv\Scripts\python.exe .\training\eval.py
 ```
 
-### 5. Run Two-Stage inference (image, folder, or video)
+## Reference `helmet_v10_3class_11s` Metrics (Colab L4, `1024px`, Epoch 71 `best.pt`)
 
-```powershell
-.\training\.venv\Scripts\python.exe .\training\predict_two_stage.py --source path\to\image_or_video.mp4
-```
+| Split | Precision | Recall | mAP50 | mAP50-95 | `no_helmet` AP50 | `helmet` AP50 | `bike_with_rider` AP50 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `val` (234 imgs) | 0.904 | 0.894 | **0.923** | **0.696** | 0.916 | 0.894 | 0.959 |
+| `test` (233 imgs) | 0.885 | 0.893 | **0.914** | **0.662** | 0.875 | 0.924 | 0.945 |
 
-## Reference `helmet_v8_11s` Metrics (Epoch 49 `best.pt`)
-
-| Split | Precision | Recall | mAP50 | mAP50-95 | `no_helmet` AP50 | `helmet` AP50 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `val` (265 imgs) | 0.905 | 0.819 | **0.887** | **0.570** | 0.909 | 0.866 |
-| `test` (233 imgs) | 0.921 | 0.891 | **0.934** | **0.616** | 0.909 | 0.960 |
+- **Unseen `cam2` dusk field test (`v10_strict` defaults)**: `4/5 = 80.0%` Precision (`3` unique bare-headed motorcycles), **`0` helmet false positives**, **`0` pedestrian false positives**, **`36.6 FPS`** on single `best.pt`.
+- **Extra VN stress videos (`midday_dry`, `night_glare`, `morning_cam3` — `3,723` frames)**: **`0` false violation alerts** (`28.8–40.3 FPS`).
