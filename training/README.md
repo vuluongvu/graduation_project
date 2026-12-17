@@ -1,51 +1,28 @@
-# Helmet Violation Detection (`v10_3class` — Single YOLO11s Model)
+# YOLO11s trên Google Colab
 
-Minimal, single-model 3-class helmet violation detector (`0: no_helmet`, `1: helmet`, `2: bike_with_rider`).  
-Training is performed on **Google Colab** (`train_helmet_v10_colab.ipynb`); this branch contains only **local inference**, **evaluation**, and the **Colab notebook** (no local training scripts).
+## Huấn luyện
 
-## Directory Layout
+1. Tải `helmet_dataset_clean_v10_3class.zip` lên thư mục gốc My Drive.
+2. Mở [notebook](colab/train_helmet_v10_colab.ipynb) trong [Colab](https://colab.research.google.com/), chọn GPU và chạy tất cả các ô.
+3. Lấy `weights/best.pt` và `metrics.json` trong `MyDrive/helmet/runs/<RUN_NAME>/`.
 
-- `training/train_helmet_v10_colab.ipynb` — Google Colab training notebook (`YOLO11s`, `1024px`, `AdamW`, cosine LR, `80 epochs`, Drive backup).
-- `training/predict.py` — Standalone 1-model inference module & CLI (`HelmetDetector`, image / folder / video / webcam + ByteTrack violation confirmation). Pedestrians and empty parked motorcycles are filtered out using the `bike_with_rider` class.
-- `training/eval.py` — Standalone `val` / `test` evaluation script (`1024px`, 3-class metrics).
-- `training/setup.cmd` — Creates `training/.venv` and installs PyTorch CUDA + Ultralytics.
-- `training/dataset/` — Clean `v10_3class` dataset (`1,707` images: `1,240 train / 234 val / 233 test`). **Gitignored**.
-- `training/runs/helmet_v10_3class_11s/` — Trained Colab `best.pt` weights (`18.3 MB`). **Gitignored**.
-- `training/outputs/` — Saved inference renders (`predict.py`). **Gitignored**.
+Nếu bị ngắt giữa chừng, giữ nguyên tên lần chạy và đặt `RESUME=True` để tiếp tục từ `weights/last.pt`. Khi train mới, chọn `RUN_NAME` chưa tồn tại.
 
-## Quick Start (PowerShell from repository root)
+## Khi thay đổi dataset
 
-### 1. Environment setup (run once)
+Chạy từ gốc repo để tạo lại ZIP trong `training/outputs/`.
 
 ```powershell
-.\training\setup.cmd
+.\training\.venv\Scripts\python.exe training/colab/pack_dataset.py
 ```
 
-### 2. Run 1-model inference (image, folder, video, or webcam)
+Trong `training/dataset/`, cả `images/` và `labels/` đều cần ba thư mục `train`, `val`, `test`. Mỗi ảnh có một nhãn .txt cùng tên, để trống cho ảnh nền. Thứ tự lớp là `0 no_helmet`, `1 helmet`, `2 bike_with_rider`.
+
+## Chạy trên máy
+
+Chạy `training/setup.cmd` một lần nếu chưa có môi trường Python. Model mặc định nằm tại `training/runs/helmet_v10_3class_11s/weights/best.pt`. Dùng `--weights` để chọn model khác.
 
 ```powershell
-# Image or folder (saves annotated output under training/outputs/)
-.\training\.venv\Scripts\python.exe .\training\predict.py --source path\to\image_or_folder
-
-# Video file with ByteTrack confirmation (`--no-save` to only print stats)
-.\training\.venv\Scripts\python.exe .\training\predict.py --source path\to\video.mp4
-
-# Webcam stream
-.\training\.venv\Scripts\python.exe .\training\predict.py --source 0 --show
+.\training\.venv\Scripts\python.exe training/predict.py --source training/dataset/images/test/ev_Image_00003.jpg --device cpu
+.\training\.venv\Scripts\python.exe training/eval.py --device cpu
 ```
-
-### 3. Evaluate `best.pt` on `val` and `test`
-
-```powershell
-.\training\.venv\Scripts\python.exe .\training\eval.py
-```
-
-## Reference `helmet_v10_3class_11s` Metrics (Colab L4, `1024px`, Epoch 71 `best.pt`)
-
-| Split | Precision | Recall | mAP50 | mAP50-95 | `no_helmet` AP50 | `helmet` AP50 | `bike_with_rider` AP50 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `val` (234 imgs) | 0.904 | 0.894 | **0.923** | **0.696** | 0.916 | 0.894 | 0.959 |
-| `test` (233 imgs) | 0.885 | 0.893 | **0.914** | **0.662** | 0.875 | 0.924 | 0.945 |
-
-- **Unseen `cam2` dusk field test (`v10_strict` defaults)**: `4/5 = 80.0%` Precision (`3` unique bare-headed motorcycles), **`0` helmet false positives**, **`0` pedestrian false positives**, **`36.6 FPS`** on single `best.pt`.
-- **Extra VN stress videos (`midday_dry`, `night_glare`, `morning_cam3` — `3,723` frames)**: **`0` false violation alerts** (`28.8–40.3 FPS`).
