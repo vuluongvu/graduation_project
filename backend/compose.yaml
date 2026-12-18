@@ -3,10 +3,15 @@ services:
     build: .
     container_name: graduation-project-backend-app # rename this
     command: npm run start:dev
+    volumes:
+      - detection_files:/data/detections
     ports:
       - '3001:3000'
     environment:
       DB_HOST: mysql
+      STORAGE_ROOT: /data/detections
+      IMAGE_MAX_MB: ${IMAGE_MAX_MB:-10}
+      VIDEO_MAX_MB: ${VIDEO_MAX_MB:-100}
       DB_PORT: 3306
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
@@ -40,4 +45,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  detection_files:
   skeleton_mysql_data: # rename this

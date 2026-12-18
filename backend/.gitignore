@@ -3,6 +3,9 @@
 /node_modules
 /build
 
+# Local TypeORM migrations
+/src/database/migrations/
+
 # TypeScript build cache
 *.tsbuildinfo
 
