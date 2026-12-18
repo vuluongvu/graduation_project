@@ -1,19 +1,28 @@
-# YOLO helmet training
+# YOLO11s trên Google Colab
 
-From the repository root in PowerShell:
+## Huấn luyện
 
-    .\training\setup.cmd
-    .\training\train.cmd --epochs 40 --imgsz 640 --batch 4 --patience 10
+1. Tải `helmet_dataset_clean_v10_3class.zip` lên thư mục gốc My Drive.
+2. Mở [notebook](colab/train_helmet_v10_colab.ipynb) trong [Colab](https://colab.research.google.com/), chọn GPU và chạy tất cả các ô.
+3. Lấy `weights/best.pt` và `metrics.json` trong `MyDrive/helmet/runs/<RUN_NAME>/`.
 
-Run setup once to install PyTorch CUDA and Ultralytics in the local Python 3.13 environment.
+Nếu bị ngắt giữa chừng, giữ nguyên tên lần chạy và đặt `RESUME=True` để tiếp tục từ `weights/last.pt`. Khi train mới, chọn `RUN_NAME` chưa tồn tại.
 
-The default dataset is training/dataset2. Extract the CCTV dataset so that
-training/dataset2/data.yaml sits next to images/ and labels/. That YAML
-defines class 0 as no_helmet and class 1 as helmet.
+## Khi thay đổi dataset
 
-Pass --dataset with a folder or a YAML to use another dataset. For example:
+Chạy từ gốc repo để tạo lại ZIP trong `training/outputs/`.
 
-    .\training\train.cmd --dataset .\training\dataset --epochs 1
+```powershell
+.\training\.venv\Scripts\python.exe training/colab/pack_dataset.py
+```
 
-The default model is YOLO11n. Use --model to load another weights file. Omit
---epochs for a one-epoch smoke check. Results are written to training/runs/.
+Trong `training/dataset/`, cả `images/` và `labels/` đều cần ba thư mục `train`, `val`, `test`. Mỗi ảnh có một nhãn .txt cùng tên, để trống cho ảnh nền. Thứ tự lớp là `0 no_helmet`, `1 helmet`, `2 bike_with_rider`.
+
+## Chạy trên máy
+
+Chạy `training/setup.cmd` một lần nếu chưa có môi trường Python. Model mặc định nằm tại `training/runs/helmet_v10_3class_11s/weights/best.pt`. Dùng `--weights` để chọn model khác.
+
+```powershell
+.\training\.venv\Scripts\python.exe training/predict.py --source training/dataset/images/test/ev_Image_00003.jpg --device cpu
+.\training\.venv\Scripts\python.exe training/eval.py --device cpu
+```

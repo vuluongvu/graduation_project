@@ -14,6 +14,9 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from './auth/guards/roles.guard.js';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor.js';
 import Joi from 'joi';
+import { DetectionsModule } from './detections/detections.module.js';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 @Module({
   imports: [
@@ -29,6 +32,14 @@ import Joi from 'joi';
         DB_NAME: Joi.string().required(),
         JWT_SECRET: Joi.string().min(32).required(),
         JWT_EXPIRATION: Joi.string().default('24h').required(),
+        // storage root path for storing uploaded files, default to user's home directory
+        STORAGE_ROOT: Joi.string().default(
+          process.platform === 'win32'
+            ? 'C:\\graduation_storage'
+            : join(homedir(), 'graduation_storage'),
+        ),
+        IMAGE_MAX_MB: Joi.number().integer().min(1).max(4095).default(10),
+        VIDEO_MAX_MB: Joi.number().integer().min(1).max(4095).default(100),
       }),
     }),
 
@@ -36,7 +47,7 @@ import Joi from 'joi';
     ThrottlerModule.forRoot([
       {
         ttl: 60_000,
-        limit: 30, // 30 requests per minute
+        limit: 20, // 20 requests per minute
       },
     ]),
 
@@ -51,11 +62,12 @@ import Joi from 'joi';
         password: configService.getOrThrow<string>('DB_PASSWORD'),
         database: configService.getOrThrow<string>('DB_NAME'),
         autoLoadEntities: true,
-        synchronize: true, // only for development, set to false in production
+        synchronize: false,
       }),
     }),
     UsersModule,
     AuthModule,
+    DetectionsModule,
   ],
   controllers: [AppController],
   providers: [

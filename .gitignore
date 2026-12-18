@@ -22,6 +22,18 @@ dataset/
 datasets/
 dataset2
 runs/
+outputs/
 *.pt
 *.pth
 *.onnx
+*.zip
+
+# Logs and temporary files
+*.log
+
+# IDE and editor specific files
+.vscode/
+
+# agents ignore 
+AGENTS.md
+docs/

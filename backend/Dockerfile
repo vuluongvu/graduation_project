@@ -1,5 +1,6 @@
 # 1. Chọn môi trường Node.js
 FROM node:24-alpine
+RUN apk add --no-cache ffmpeg
 
 # 2. Thư mục làm việc bên trong container
 WORKDIR /app

@@ -1,0 +1,170 @@
+import { Test } from '@nestjs/testing';
+import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import { DataSource } from 'typeorm';
+import request from 'supertest';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Detection } from '../src/detections/entities/detection.entity.js';
+import { JwtService } from '@nestjs/jwt';
+
+// Use a separate migrated test database. Never fall back to the application's .env.
+describe('POST /api/v1/detections', () => {
+  const url = '/api/v1/detections';
+  let app: INestApplication;
+  let root: string;
+  let db: DataSource;
+  let token: string;
+  let other: string;
+  let jpg: Buffer, png: Buffer, mp4: Buffer;
+  const ids: number[] = [];
+
+  beforeAll(async () => {
+    if (
+      !process.env.DB_NAME?.endsWith('_test') ||
+      !process.env.DB_HOST ||
+      !process.env.DB_USERNAME ||
+      !process.env.DB_PORT ||
+      process.env.DB_PASSWORD === undefined
+    ) {
+      throw new Error(
+        'Set DB_* explicitly to a migrated MySQL database ending in _test',
+      );
+    }
+    root = await mkdtemp(join(tmpdir(), 'detection-'));
+    vi.stubEnv('STORAGE_ROOT', root);
+    vi.stubEnv('IMAGE_MAX_MB', '1');
+    vi.stubEnv('VIDEO_MAX_MB', '2');
+    vi.stubEnv('JWT_SECRET', randomUUID());
+    vi.stubEnv('JWT_EXPIRATION', '5m');
+    vi.spyOn(ThrottlerGuard.prototype, 'canActivate').mockResolvedValue(true);
+    const { AppModule } = await import('../src/app.module.js');
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+    db = app.get(DataSource);
+    async function register() {
+      const username = randomUUID();
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({
+          username,
+          email: username + '@example.org',
+          password: randomUUID(),
+        })
+        .expect(201);
+      const jwt = res.body.data.accessToken;
+      ids.push(app.get(JwtService).verify(jwt).sub);
+      return jwt;
+    }
+    token = await register();
+    other = await register();
+    function sample(format: string) {
+      return execFileSync(
+        'ffmpeg',
+        [
+          '-loglevel',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=blue:s=32x32:d=0.2',
+          ...(format === 'mp4'
+            ? ['-c:v', 'mpeg4', '-movflags', 'frag_keyframe+empty_moov']
+            : ['-frames:v', '1', '-c:v', format === 'mjpeg' ? 'mjpeg' : 'png']),
+          '-f',
+          format,
+          'pipe:1',
+        ],
+        { windowsHide: true },
+      );
+    }
+    jpg = sample('mjpeg');
+    png = sample('image2pipe');
+    mp4 = sample('mp4');
+  }, 60000);
+
+  afterAll(async () => {
+    if (db && ids.length) {
+      await db
+        .getRepository(Detection)
+        .delete(ids.map((userId) => ({ userId })));
+      await db.getRepository('User').delete(ids);
+    }
+    await app?.close();
+    if (root) await rm(root, { recursive: true, force: true });
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  const post = (jwt = token) =>
+    request(app.getHttpServer()).post(url).auth(jwt, { type: 'bearer' });
+
+  it('saves private media under unique keys for the JWT owner', async () => {
+    for (const [data, name, jwt] of [
+      [jpg, 'a.jpg', token],
+      [jpg, 'a.jpg', other],
+      [png, 'ảnh.png', token],
+      [mp4, 'a.mp4', token],
+    ] as const) {
+      const res = await post(jwt).attach('file', data, name).expect(201);
+      const { id } = res.body.data;
+      expect(res.body.data).toEqual({
+        id,
+        originalName: name,
+        fileSize: data.length,
+        mediaType: data === mp4 ? 'VIDEO' : 'IMAGE',
+        status: 'PENDING',
+      });
+      const row = await db.getRepository(Detection).findOneByOrFail({ id });
+      expect(row.userId).toBe(jwt === token ? ids[0] : ids[1]);
+      expect(row.outputKey).toBeNull();
+      expect(await readFile(join(root, row.inputKey))).toEqual(data);
+    }
+    expect(await readdir(root)).toHaveLength(4);
+  }, 30000);
+
+  it('rejects invalid requests and cleans up on foreign key failure', async () => {
+    const before = await readdir(root);
+    await request(app.getHttpServer())
+      .post(url)
+      .attach('file', jpg, 'a.jpg')
+      .expect(401);
+    await post('invalid').attach('file', jpg, 'a.jpg').expect(401);
+    await post().expect(400);
+    await post().attach('file', Buffer.alloc(0), 'empty.jpg').expect(400);
+    await post().attach('file', png, 'fake.jpg').expect(400);
+    await post().attach('file', jpg.subarray(0, 12), 'broken.jpg').expect(400);
+    await post()
+      .attach('file', jpg, 'a.jpg')
+      .attach('file', jpg, 'b.jpg')
+      .expect(400);
+    await post()
+      .attach('file', jpg, 'a.jpg')
+      .field('userId', String(ids[1]))
+      .expect(400);
+    await post()
+      .attach('file', Buffer.alloc(1024 ** 2 + 1), 'big.png')
+      .expect(413);
+    await post()
+      .attach('file', Buffer.alloc(2 * 1024 ** 2 + 1), 'big.mp4')
+      .expect(413);
+    // JWT hợp lệ nhưng user không tồn tại để MySQL từ chối khóa ngoại sau khi file đã đổi tên.
+    const missing = app.get(JwtService).sign({ sub: 2147483647 });
+    await post(missing).attach('file', jpg, 'fail.jpg').expect(500);
+    expect(await readdir(root)).toEqual(before);
+  }, 30000);
+});
