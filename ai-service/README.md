@@ -1,0 +1,47 @@
+# Nhận diện mũ bảo hiểm trên một ảnh
+
+Chạy các lệnh PowerShell từ thư mục gốc của repo. Dùng môi trường Python
+của phần training để tận dụng PyTorch đã cài. Nếu chưa có môi trường,
+xem `training/README.md`. Cần có trọng số tại
+`training/runs/helmet_v10_3class_11s/weights/best.pt`.
+
+## Khởi động
+
+```powershell
+.\training\.venv\Scripts\python.exe -m pip install -r ai-service/requirements.txt
+.\training\.venv\Scripts\python.exe -m uvicorn main:app --app-dir ai-service
+```
+
+Mở PowerShell thứ hai tại thư mục gốc để thử với một ảnh JPEG hoặc PNG.
+Thay `anh.jpg` bằng đường dẫn ảnh của bạn và chọn tên đầu ra chưa dùng.
+
+```powershell
+curl.exe --fail-with-body -F "file=@anh.jpg" http://127.0.0.1:8000/predict/image --output ket-qua.jpg
+```
+
+## Cách xử lý
+
+1. Khi khởi động, FastAPI nạp `HelmetDetector` một lần. Dùng GPU số 0 nếu có CUDA, nếu không thì dùng CPU.
+2. `POST /predict/image` nhận trường `file` dạng multipart. Pillow đọc nội dung ảnh và xoay theo thông tin EXIF. OpenCV dùng thứ tự màu BGR nên cần đổi từ RGB sang BGR.
+3. `predict_image` trong `training/predict.py` lọc dự đoán trùng và ghép đầu với xe. Các ngưỡng giữ nguyên theo model hiện tại. Mỗi tiến trình xử lý lần lượt từng ảnh.
+4. `annotate_frame` vẽ khung đỏ cho dự đoán không đội mũ, xanh lá cho dự đoán có mũ. API trả JPEG kể cả khi không có khung. Đây là dự đoán của model, không phải kết luận vi phạm.
+
+| HTTP | Ý nghĩa |
+| --- | --- |
+| 200 | Nội dung phản hồi là ảnh JPEG |
+| 400 | Dữ liệu ảnh bị hỏng khi giải mã |
+| 413 | File vượt 10 MiB hoặc ảnh vượt 20 triệu điểm ảnh |
+| 415 | File rỗng hoặc không nhận diện được JPEG/PNG |
+| 422 | Thiếu trường file |
+
+Đây là API nội bộ, chưa có xác thực. Chỉ chạy local hoặc trong mạng riêng.
+Giới hạn dung lượng được kiểm tra sau khi FastAPI nhận multipart. NestJS
+cần chặn file quá lớn từ lúc nhận upload. FastAPI không lưu kết quả hay sửa MySQL.
+
+## Kiểm thử
+
+Test dùng model thật và cần `httpx` (đã có trong môi trường training hiện tại).
+
+```powershell
+.\training\.venv\Scripts\python.exe -m unittest discover -s ai-service -v
+```
