@@ -38,6 +38,15 @@ export function waiting(status: Detection['status']) {
   return status === 'PENDING' || status === 'PROCESSING';
 }
 export class Api {
+  history(page: number, signal: AbortSignal) {
+    return this.request<{ items: Detection[]; total: number }>(
+      'detections?page=' + page + '&limit=10',
+      { signal },
+    );
+  }
+  remove(id: number, signal: AbortSignal) {
+    return this.response('detections/' + id, { method: 'DELETE', signal });
+  }
   detail(id: number, signal: AbortSignal) {
     return this.request<Detection>('detections/' + id, { signal });
   }
@@ -50,9 +59,10 @@ export class Api {
   async response(path: string, options: RequestInit = {}): Promise<Response> {
     const headers = new Headers(options.headers);
     if (this.token) headers.set('Authorization', 'Bearer ' + this.token);
+    const sentToken = this.token;
     const response = await fetch('/api/v1/' + path, { ...options, headers });
     if (!response.ok) {
-      if (response.status === 401) this.token = '';
+      if (response.status === 401 && this.token === sentToken) this.token = '';
       const messages: Record<number, string> = {
         400: 'Dữ liệu không hợp lệ.',
         401: 'Phiên đã hết hạn. Hãy đăng nhập lại.',

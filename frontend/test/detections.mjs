@@ -62,3 +62,30 @@ test('download uses bearer and rejects non-media results', async (t) => {
     type,
   );
 });
+test('history uses current account and pagination, deletion accepts 204', async (t) => {
+  const api = new Api();
+  api.token = 'session';
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(init.headers.get('Authorization'), 'Bearer session');
+    if (init.method === 'DELETE') {
+      assert.equal(url, '/api/v1/detections/11');
+      return new Response(null, { status: 204 });
+    }
+    assert.equal(url, '/api/v1/detections?page=2&limit=10');
+    return Response.json({ data: { items: [{ id: 11 }], total: 11 } });
+  });
+  const page = await api.history(2, signal);
+  assert.equal(page.total, 11);
+  assert.equal((await api.remove(page.items[0].id, signal)).status, 204);
+});
+test('a late 401 from a previous session cannot log out the next account', async (t) => {
+  const api = new Api();
+  api.token = 'old';
+  t.mock.method(globalThis, 'fetch', async () => {
+    api.token = 'new';
+    return new Response(null, { status: 401 });
+  });
+  await assert.rejects(api.history(1, new AbortController().signal));
+  assert.equal(api.token, 'new');
+});
