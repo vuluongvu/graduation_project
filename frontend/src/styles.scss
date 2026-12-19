@@ -132,3 +132,16 @@ footer.wrap {
     min-height: 64px;
   }
 }
+button.link {
+  color: #304f8c;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+button.link:hover {
+  text-decoration: underline;
+}
+[role='alert'] {
+  color: #a52121;
+}

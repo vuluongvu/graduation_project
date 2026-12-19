@@ -1,72 +1,146 @@
 <header>
-  <div class="wrap"><strong>Traffic Lens</strong></div>
+  <div class="wrap">
+    <strong>Traffic Lens</strong>
+    @if (username) {
+      <span>{{ username }}</span
+      ><button (click)="logout()">Đăng xuất</button>
+    } @else {
+      <button (click)="toggle()" [disabled]="busy">
+        {{ register ? 'Đăng nhập' : 'Đăng ký' }}
+      </button>
+    }
+  </div>
 </header>
-<main class="wrap auth">
-  <section class="intro">
-    <h2>
-      Nhận diện mũ bảo hiểm trong<br />
-      ảnh và video giao thông.
-    </h2>
-    <svg
-      viewBox="0 0 480 224"
-      role="img"
-      aria-label="Minh hoạ hai người đi xe máy với khung dự đoán"
-    >
-      <rect width="480" height="224" fill="#d8e4f3" />
-      <path
-        fill="#b8cbe0"
-        d="M0 126V56h56v33h42V34h44v95h50V69h73v41h76V44h72v53h67v49H0Z"
-      />
-      <path fill="#7b8da7" d="M0 126H480V224H0Z" />
-      <path
-        stroke="white"
-        stroke-width="4"
-        stroke-dasharray="42 22"
-        d="M0 184H480"
-      />
-      <defs>
-        <g id="rider">
-          <circle cy="20" r="19" fill="#e5b492" />
-          <path d="M-20 20a20 20 0 0 1 40 0v8h-40Z" fill="#253854" />
-          <path d="M-36 100V70Q-36 41 0 41T36 70V100" fill="currentColor" />
-          <path
-            stroke="#253854"
-            stroke-width="12"
-            stroke-linecap="round"
-            d="M-34 74l-13 33M34 74l13 33M0 128v34"
-          />
-          <rect x="-38" y="91" width="76" height="55" rx="19" fill="#294672" />
-          <rect x="-30" y="100" width="60" height="14" rx="6" fill="#ef675b" />
-          <rect x="-17" y="121" width="34" height="16" fill="white" />
+@if (username) {
+  <main class="wrap"><h1>Phân tích</h1></main>
+} @else {
+  <main class="wrap auth">
+    <section class="intro">
+      <h2>
+        Nhận diện mũ bảo hiểm trong<br />
+        ảnh và video giao thông.
+      </h2>
+      <svg
+        viewBox="0 0 480 224"
+        role="img"
+        aria-label="Minh hoạ hai người đi xe máy với khung dự đoán"
+      >
+        <rect width="480" height="224" fill="#d8e4f3" />
+        <path
+          fill="#b8cbe0"
+          d="M0 126V56h56v33h42V34h44v95h50V69h73v41h76V44h72v53h67v49H0Z"
+        />
+        <path fill="#7b8da7" d="M0 126H480V224H0Z" />
+        <path
+          stroke="white"
+          stroke-width="4"
+          stroke-dasharray="42 22"
+          d="M0 184H480"
+        />
+        <defs>
+          <g id="rider">
+            <circle cy="20" r="19" fill="#e5b492" />
+            <path d="M-20 20a20 20 0 0 1 40 0v8h-40Z" fill="#253854" />
+            <path d="M-36 100V70Q-36 41 0 41T36 70V100" fill="currentColor" />
+            <path
+              stroke="#253854"
+              stroke-width="12"
+              stroke-linecap="round"
+              d="M-34 74l-13 33M34 74l13 33M0 128v34"
+            />
+            <rect
+              x="-38"
+              y="91"
+              width="76"
+              height="55"
+              rx="19"
+              fill="#294672"
+            />
+            <rect
+              x="-30"
+              y="100"
+              width="60"
+              height="14"
+              rx="6"
+              fill="#ef675b"
+            />
+            <rect x="-17" y="121" width="34" height="16" fill="white" />
+          </g>
+        </defs>
+        <use href="#rider" x="154" y="36" color="#5278ac" />
+        <use href="#rider" x="324" y="43" color="#e6a140" />
+        <path d="M129 57a25 25 0 1 1 50 0v7h-50Z" fill="#fff" />
+        <g fill="none" stroke-width="3">
+          <rect x="121" y="24" width="66" height="60" stroke="#168045" />
+          <rect x="293" y="33" width="62" height="57" stroke="#be3030" />
         </g>
-      </defs>
-      <use href="#rider" x="154" y="36" color="#5278ac" />
-      <use href="#rider" x="324" y="43" color="#e6a140" />
-      <path d="M129 57a25 25 0 1 1 50 0v7h-50Z" fill="#fff" />
-      <g fill="none" stroke-width="3">
-        <rect x="121" y="24" width="66" height="60" stroke="#168045" />
-        <rect x="293" y="33" width="62" height="57" stroke="#be3030" />
-      </g>
-    </svg>
-    <p>Tải tệp lên, so sánh ảnh gốc và lưu lại kết quả của bạn.</p>
-  </section>
-  <section>
-    <h1>Đăng nhập</h1>
-    <form (submit)="$event.preventDefault()">
-      <label
-        >Tên đăng nhập<input name="username" autocomplete="username" required
-      /></label>
-      <label
-        >Mật khẩu<input
-          name="password"
-          type="password"
-          autocomplete="current-password"
-          required
-      /></label>
-      <button>Đăng nhập</button>
-    </form>
-  </section>
-</main>
+      </svg>
+      <p>Tải tệp lên, phân tích và xem lại kết quả của bạn.</p>
+    </section>
+
+    <section>
+      <h1>{{ register ? 'Đăng ký' : 'Đăng nhập' }}</h1>
+      <form #account (submit)="$event.preventDefault(); submit(account)">
+        <label
+          >Tên đăng nhập<input
+            name="username"
+            autocomplete="username"
+            [attr.minlength]="register ? 8 : null"
+            maxlength="50"
+            required
+        /></label>
+        @if (register) {
+          <label
+            >Email<input
+              type="email"
+              name="email"
+              autocomplete="email"
+              required
+          /></label>
+        }
+        <label
+          >Mật khẩu<input
+            type="password"
+            name="password"
+            [attr.autocomplete]="register ? 'new-password' : 'current-password'"
+            [attr.minlength]="register ? 8 : null"
+            maxlength="50"
+            required
+        /></label>
+        @if (register) {
+          <label
+            >Nhập lại mật khẩu<input
+              type="password"
+              name="confirm"
+              autocomplete="new-password"
+              required
+          /></label>
+        }
+        @if (error) {
+          <p role="alert">{{ error }}</p>
+        }
+        <button [disabled]="busy">
+          {{
+            busy ? 'Vui lòng chờ…' : register ? 'Tạo tài khoản' : 'Đăng nhập'
+          }}
+        </button>
+      </form>
+      <p>
+        <button
+          class="link"
+          (click)="account.reset(); toggle()"
+          [disabled]="busy"
+        >
+          {{
+            register
+              ? 'Đã có tài khoản? Đăng nhập'
+              : 'Chưa có tài khoản? Đăng ký ngay'
+          }}
+        </button>
+      </p>
+    </section>
+  </main>
+}
 <footer class="wrap">
   Traffic Lens · Đồ án tốt nghiệp <span>Tiếng Việt</span>
 </footer>

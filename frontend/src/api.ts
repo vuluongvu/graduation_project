@@ -1,0 +1,53 @@
+export class ApiError extends Error {
+  constructor(publicStatus: number, message: string) {
+    super(message);
+    this.status = publicStatus;
+  }
+  readonly status: number;
+}
+export class Api {
+  token = '';
+  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const headers = new Headers(options.headers);
+    if (this.token) headers.set('Authorization', 'Bearer ' + this.token);
+    const response = await fetch('/api/v1/' + path, { ...options, headers });
+    if (!response.ok) {
+      if (response.status === 401) this.token = '';
+      const messages: Record<number, string> = {
+        400: 'Dữ liệu không hợp lệ.',
+        401: 'Phiên đã hết hạn. Hãy đăng nhập lại.',
+        403: 'Bạn không có quyền truy cập.',
+        404: 'Không tìm thấy dữ liệu hoặc API chưa sẵn sàng.',
+        409: 'Tên đăng nhập hoặc email đã được sử dụng.',
+        413: 'Tệp quá lớn.',
+        429: 'Có quá nhiều yêu cầu. Vui lòng thử lại sau.',
+      };
+      throw new ApiError(
+        response.status,
+        messages[response.status] ?? 'Máy chủ chưa xử lý được yêu cầu.',
+      );
+    }
+    const result = await response.json();
+    return result.data;
+  }
+  async signIn(method: 'login' | 'register', body: object) {
+    const data = await this.request<{ accessToken: string }>('auth/' + method, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!data?.accessToken) throw new Error('Thiếu mã đăng nhập');
+    this.token = data.accessToken;
+    try {
+      return (await this.request<{ username: string }>('auth/me')).username;
+    } catch (error) {
+      this.token = '';
+      throw error;
+    }
+  }
+}
+export function message(error: unknown) {
+  return error instanceof ApiError
+    ? error.message
+    : 'Không kết nối được máy chủ. Vui lòng thử lại.';
+}
