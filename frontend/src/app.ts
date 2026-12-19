@@ -1,8 +1,10 @@
 import { Component, NgZone, inject } from '@angular/core';
+import { Workspace } from './workspace';
 import { Api, ApiError, message } from './api';
 @Component({
   selector: 'app-root',
   standalone: true,
+  imports: [Workspace],
   templateUrl: './app.html',
 })
 export class App {
@@ -71,6 +73,7 @@ export class App {
   async authenticate(method: 'login' | 'register' | 'google', body: object) {
     if (this.busy) return;
     this.busy = true;
+    this.username = '';
     this.error = '';
     try {
       this.username = await this.api.signIn(method, body);

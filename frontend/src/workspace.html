@@ -1,0 +1,47 @@
+@if (error) {
+  <p role="alert">{{ error }}</p>
+}
+@if (item; as current) {
+  <div class="row">
+    <h1>{{ current.originalName }}</h1>
+    <button (click)="reset()">Phân tích tệp khác</button>
+  </div>
+  <p role="status">Đã tải lên · Mã #{{ current.id }}</p>
+} @else {
+  <h1>Phân tích ảnh và video</h1>
+  <div class="columns">
+    <section class="panel">
+      <h2>Tải tệp lên</h2>
+      <label
+        >Chọn ảnh hoặc video<input
+          type="file"
+          #picker
+          accept=".jpg,.jpeg,.png,.mp4"
+          [disabled]="busy"
+          (change)="choose(picker.files?.[0])"
+      /></label>
+      <p>JPG, PNG hoặc MP4 · Mỗi lần một tệp.</p>
+      @if (file?.type === 'video/mp4') {
+        <p>Máy chủ hiện chỉ xử lý ảnh. Video tải lên sẽ ở trạng thái chờ.</p>
+      }
+      <button (click)="upload()" [disabled]="!file || busy">
+        {{ busy ? 'Đang tải lên…' : 'Bắt đầu phân tích' }}
+      </button>
+    </section>
+    <section class="panel">
+      <h2>Xem trước</h2>
+      @if (file; as selected) {
+        @if (selected.type === 'video/mp4') {
+          <video controls [src]="preview"></video>
+        } @else {
+          <img [src]="preview" alt="Ảnh đã chọn" />
+        }
+        <p>
+          {{ selected.name }} · {{ (selected.size / 1048576).toFixed(2) }} MB
+        </p>
+      } @else {
+        <p>Chọn một tệp để xem trước tại đây.</p>
+      }
+    </section>
+  </div>
+}

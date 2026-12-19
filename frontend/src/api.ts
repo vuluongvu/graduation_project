@@ -5,7 +5,35 @@ export class ApiError extends Error {
   }
   readonly status: number;
 }
+export interface Detection {
+  id: number;
+  originalName: string;
+  fileSize: number;
+  mediaType: 'IMAGE' | 'VIDEO';
+  status: 'PENDING' | 'PROCESSING' | 'FAILED' | 'COMPLETED';
+  createdAt?: string;
+}
+export function validFile(file: File) {
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  const types: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    mp4: 'video/mp4',
+  };
+  return (
+    file.size > 0 &&
+    file.name.includes('.') &&
+    !!extension &&
+    types[extension] === file.type
+  );
+}
 export class Api {
+  upload(file: File) {
+    const body = new FormData();
+    body.set('file', file);
+    return this.request<Detection>('detections', { method: 'POST', body });
+  }
   token = '';
   async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const headers = new Headers(options.headers);

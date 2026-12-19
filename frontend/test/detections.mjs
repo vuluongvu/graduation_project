@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Api, validFile } from '../src/api.ts';
+test('check type, extension and size', () => {
+  for (const [name, type, ok] of [
+    ['a.JPG', 'image/jpeg', true],
+    ['a.png', 'image/png', true],
+    ['a.mp4', 'video/mp4', true],
+    ['a.mp4', 'image/png', false],
+    ['a.gif', 'image/gif', false],
+  ]) {
+    assert.equal(validFile(new File(['x'], name, { type })), ok);
+  }
+  assert.equal(validFile(new File([], 'a.png', { type: 'image/png' })), false);
+});
+test('upload uses authenticated multipart field file', async (t) => {
+  const api = new Api();
+  api.token = 'token';
+  const file = new File(['abc'], 'a.jpg', { type: 'image/jpeg' });
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, '/api/v1/detections');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.get('Authorization'), 'Bearer token');
+    assert.equal(init.headers.has('Content-Type'), false);
+    assert.equal(init.body.get('file').name, 'a.jpg');
+    return Response.json({ data: { id: 3, status: 'PENDING' } });
+  });
+  assert.equal((await api.upload(file)).id, 3);
+});

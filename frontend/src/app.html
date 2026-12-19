@@ -1,7 +1,7 @@
 <header>
   <div class="wrap">
     <strong>Traffic Lens</strong>
-    @if (username) {
+    @if (username && api.token) {
       <span>{{ username }}</span
       ><button (click)="logout()">Đăng xuất</button>
     } @else {
@@ -11,8 +11,8 @@
     }
   </div>
 </header>
-@if (username) {
-  <main class="wrap"><h1>Phân tích</h1></main>
+@if (username && api.token) {
+  <main class="wrap"><app-workspace [api]="api" /></main>
 } @else {
   <main class="wrap auth">
     <section class="intro">
@@ -108,6 +108,9 @@
         <small>Đăng nhập Google chưa được cấu hình.</small>
       }
       <div class="or">hoặc</div>
+      @if (username && !api.token) {
+        <p role="alert">Phiên đã hết hạn. Hãy đăng nhập lại.</p>
+      }
       <form #account (submit)="$event.preventDefault(); submit(account)">
         <label
           >Tên đăng nhập<input
