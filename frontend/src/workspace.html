@@ -23,6 +23,31 @@
         Không xử lý được tệp. Hãy kiểm tra định dạng và thử lại với tệp khác.
       </p>
     }
+    @if (current.status === 'COMPLETED') {
+      @if (result) {
+        @if (current.mediaType === 'IMAGE') {
+          <img [src]="result" alt="Kết quả nhận diện mũ bảo hiểm" />
+        } @else {
+          <video controls [src]="result"></video>
+        }
+        <div class="row">
+          <p>
+            <b class="red">■ Không đội mũ</b> · <b class="green">■ Có đội mũ</b>
+          </p>
+          <a class="button" [href]="result" [download]="filename"
+            >Tải kết quả</a
+          >
+        </div>
+        <p>
+          Khung màu là dự đoán của mô hình. Không có khung đỏ chưa đủ để kết
+          luận mọi người đều đội mũ.
+        </p>
+      } @else if (error) {
+        <button (click)="loadResult()">Tải lại kết quả</button>
+      } @else {
+        <p role="status">Đang tải kết quả…</p>
+      }
+    }
   </section>
 } @else {
   <h1>Phân tích ảnh và video</h1>

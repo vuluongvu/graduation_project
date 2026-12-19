@@ -42,3 +42,23 @@ test('status request can be cancelled on exit', async (t) => {
   });
   assert.equal((await new Api().detail(3, signal)).status, 'FAILED');
 });
+test('download uses bearer and rejects non-media results', async (t) => {
+  const api = new Api();
+  api.token = 'test';
+  let type = 'image/jpeg';
+  const item = { id: 5, mediaType: 'IMAGE' };
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, '/api/v1/detections/5/download');
+    assert.equal(init.headers.get('Authorization'), 'Bearer test');
+    return new Response('media', { headers: { 'Content-Type': type } });
+  });
+  const signal = new AbortController().signal;
+  assert.equal((await api.download(item, signal)).type, type);
+  type = 'text/html';
+  await assert.rejects(api.download(item, signal), { status: 502 });
+  type = 'video/mp4';
+  assert.equal(
+    (await api.download({ ...item, mediaType: 'VIDEO' }, signal)).type,
+    type,
+  );
+});

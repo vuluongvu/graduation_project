@@ -47,7 +47,7 @@ export class Api {
     return this.request<Detection>('detections', { method: 'POST', body });
   }
   token = '';
-  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  async response(path: string, options: RequestInit = {}): Promise<Response> {
     const headers = new Headers(options.headers);
     if (this.token) headers.set('Authorization', 'Bearer ' + this.token);
     const response = await fetch('/api/v1/' + path, { ...options, headers });
@@ -67,6 +67,22 @@ export class Api {
         messages[response.status] ?? 'Máy chủ chưa xử lý được yêu cầu.',
       );
     }
+    return response;
+  }
+  async download(item: Detection, signal: AbortSignal) {
+    const response = await this.response(
+      'detections/' + item.id + '/download',
+      { signal },
+    );
+    const blob = await response.blob();
+    const types =
+      item.mediaType === 'IMAGE' ? ['image/jpeg', 'image/png'] : ['video/mp4'];
+    if (!blob.size || !types.includes(blob.type))
+      throw new ApiError(502, 'Định dạng kết quả không hợp lệ.');
+    return blob;
+  }
+  async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const response = await this.response(path, options);
     const result = await response.json();
     return result.data;
   }

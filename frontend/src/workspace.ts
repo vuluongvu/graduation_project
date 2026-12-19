@@ -44,12 +44,32 @@ export class Workspace implements OnDestroy {
       this.busy = false;
     }
   }
+  result = '';
+  filename = '';
+  async loadResult() {
+    const signal = this.controller.signal;
+    if (!this.item) return;
+    this.error = '';
+    try {
+      const blob = await this.api.download(this.item, signal);
+      if (signal.aborted) return;
+      this.result = URL.createObjectURL(blob);
+      this.filename =
+        'traffic-lens-' +
+        this.item.id +
+        '.' +
+        (blob.type === 'image/jpeg' ? 'jpg' : blob.type.split('/')[1]);
+    } catch (e) {
+      if (!signal.aborted) this.error = message(e);
+    }
+  }
   labels = labels;
   waiting = waiting;
   private timer?: number;
   private controller = new AbortController();
   open(item: Detection) {
     this.item = item;
+    if (item.status === 'COMPLETED') void this.loadResult();
     if (waiting(item.status))
       this.timer = window.setTimeout(() => this.refresh(), 5000);
   }
@@ -65,6 +85,8 @@ export class Workspace implements OnDestroy {
     }
   }
   reset() {
+    if (this.result) URL.revokeObjectURL(this.result);
+    this.result = '';
     window.clearTimeout(this.timer);
     this.controller.abort();
     this.controller = new AbortController();
