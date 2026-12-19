@@ -108,6 +108,7 @@ export class DetectionsWorker
       }
 
       output = await this.storage.saveResult(
+        job.inputKey,
         Buffer.from(await response.arrayBuffer()),
       );
       const saved = await this.repository.update(processing, {

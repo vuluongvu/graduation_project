@@ -16,6 +16,16 @@ import { MediaType } from './entities/detection.entity.js';
 
 const run = promisify(execFile);
 
+// Ảnh cũ chỉ có UUID, ảnh mới có thêm tiền tố input_.
+function imageId(inputKey: string) {
+  const match =
+    /^(?:input_)?([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.(?:jpe?g|png)$/.exec(
+      inputKey,
+    );
+  if (!match) throw new Error('Invalid image key');
+  return match[1];
+}
+
 export interface DiskUpload {
   originalname: string;
   path: string;
@@ -37,28 +47,30 @@ export class FileStorageService {
   constructor(private readonly config: ConfigService) {}
 
   openImage(inputKey: string) {
-    if (!/^[\da-f-]+\.(jpe?g|png)$/.test(inputKey)) {
-      throw new Error('Invalid image key');
-    }
+    imageId(inputKey);
     const path = join(this.config.getOrThrow<string>('STORAGE_ROOT'), inputKey);
     return openAsBlob(path, {
       type: inputKey.endsWith('.png') ? 'image/png' : 'image/jpeg',
     });
   }
 
-  async saveResult(jpeg: Buffer) {
-    const outputKey = randomUUID() + '.jpg';
-    const path = join(this.config.getOrThrow<string>('STORAGE_ROOT'), outputKey);
+  async saveResult(inputKey: string, jpeg: Buffer) {
+    const outputKey = `output_${imageId(inputKey)}.jpg`;
+    const path = join(
+      this.config.getOrThrow<string>('STORAGE_ROOT'),
+      outputKey,
+    );
+    // Khi xử lý lại, chỉ thay kết quả của cùng UUID sau khi kiểm tra ảnh mới.
+    const tempPath = path + '.tmp';
     try {
-      await writeFile(path, jpeg, { flag: 'wx' });
+      await writeFile(tempPath, jpeg);
       // Dùng lại FFmpeg để phát hiện phản hồi JPEG bị hỏng.
       const input = this.ffmpegInput('.jpg', 'image/jpeg', jpeg);
-      await this.decodeFirstFrame(path, input);
+      await this.decodeFirstFrame(tempPath, input);
+      await rename(tempPath, path);
       return { outputKey, path };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-        await this.remove(path);
-      }
+      await this.remove(tempPath);
       throw error;
     }
   }
@@ -85,7 +97,7 @@ export class FileStorageService {
     const input = this.ffmpegInput(ext, file.mimetype, header);
     await this.decodeFirstFrame(file.path, input);
 
-    const inputKey = randomUUID() + ext;
+    const inputKey = `input_${randomUUID()}${ext}`;
     const path = join(dirname(file.path), inputKey);
     await rename(file.path, path);
     return {

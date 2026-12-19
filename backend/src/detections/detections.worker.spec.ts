@@ -6,7 +6,7 @@ import type { Detection } from './entities/detection.entity.js';
 import type { FileStorageService } from './file-storage.service.js';
 
 describe('DetectionsWorker', () => {
-  const job = { id: 7, inputKey: 'abc.png' };
+  const job = { id: 7, inputKey: 'input_abc.png' };
   const pending = { mediaType: 'IMAGE', status: 'PENDING' };
   const processing = { id: job.id, status: 'PROCESSING' };
 
@@ -59,7 +59,10 @@ describe('DetectionsWorker', () => {
     const [url, options] = fetchImage.mock.calls[0];
     expect(url.href).toBe('http://ai:8000/predict/image');
     expect(options.body.get('file').name).toBe(job.inputKey);
-    expect(storage.saveResult).toHaveBeenCalledWith(Buffer.from('jpeg'));
+    expect(storage.saveResult).toHaveBeenCalledWith(
+      job.inputKey,
+      Buffer.from('jpeg'),
+    );
     expect(repository.update).toHaveBeenLastCalledWith(
       processing,
       expect.objectContaining({

@@ -5,11 +5,12 @@ import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Detection } from '../src/detections/entities/detection.entity.js';
 import { DetectionsWorker } from '../src/detections/detections.worker.js';
+import { FileStorageService } from '../src/detections/file-storage.service.js';
 import { JwtService } from '@nestjs/jwt';
 
 // Use a separate migrated test database. Never fall back to the application's .env.
@@ -132,10 +133,32 @@ describe('POST /api/v1/detections', () => {
       });
       const row = await db.getRepository(Detection).findOneByOrFail({ id });
       expect(row.userId).toBe(jwt === token ? ids[0] : ids[1]);
+      expect(row.inputKey).toMatch(/^input_[a-f0-9-]{36}\.(jpg|png|mp4)$/);
       expect(row.outputKey).toBeNull();
       expect(await readFile(join(root, row.inputKey))).toEqual(data);
     }
     expect(await readdir(root)).toHaveLength(4);
+  }, 30000);
+
+  it('pairs PNG and JPEG keys, supports old inputs and retries', async () => {
+    const storage = app.get(FileStorageService);
+    const id = randomUUID();
+    const inputKey = `input_${id}.png`;
+    const outputKey = `output_${id}.jpg`;
+    await writeFile(join(root, inputKey), png);
+    expect((await storage.openImage(inputKey)).size).toBe(png.length);
+    const result = await storage.saveResult(inputKey, jpg);
+    expect(result.outputKey).toBe(outputKey);
+    expect(await storage.saveResult(inputKey, jpg)).toEqual(result);
+    expect(await readFile(result.path)).toEqual(jpg);
+    const legacy = `${randomUUID()}.jpeg`;
+    await writeFile(join(root, legacy), jpg);
+    expect((await storage.openImage(legacy)).size).toBe(jpg.length);
+    expect((await storage.saveResult(legacy, jpg)).outputKey).toBe(
+      `output_${legacy.slice(0, -5)}.jpg`,
+    );
+    expect(() => storage.openImage('../' + legacy)).toThrow();
+    expect(() => storage.openImage(outputKey)).toThrow();
   }, 30000);
 
   it('rejects invalid requests and cleans up on foreign key failure', async () => {
