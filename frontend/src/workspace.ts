@@ -1,0 +1,150 @@
+import { DatePipe } from '@angular/common';
+import { Component, Input, OnDestroy } from '@angular/core';
+import { Api, Detection, validFile, message, labels, waiting } from './api';
+@Component({
+  selector: 'app-workspace',
+  standalone: true,
+  imports: [DatePipe],
+  templateUrl: './workspace.html',
+})
+export class Workspace implements OnDestroy {
+  @Input({ required: true }) api!: Api;
+  file?: File;
+  preview = '';
+  busy = false;
+  error = '';
+  item?: Detection;
+  historyVisible = false;
+  rows: Detection[] = [];
+  page = 1;
+  total = 0;
+  async history(page = 1) {
+    this.reset();
+    this.historyVisible = true;
+    this.busy = true;
+    this.rows = [];
+    this.page = page;
+    this.total = 0;
+    const signal = this.controller.signal;
+    try {
+      const data = await this.api.history(page, signal);
+      if (signal.aborted) return;
+      this.rows = data.items;
+      this.total = data.total;
+    } catch (e) {
+      if (!signal.aborted) this.error = message(e);
+    } finally {
+      if (!signal.aborted) this.busy = false;
+    }
+  }
+  async remove(row: Detection) {
+    if (
+      this.busy ||
+      waiting(row.status) ||
+      !confirm('Xóa tệp và kết quả của “' + row.originalName + '”?')
+    )
+      return;
+    const signal = this.controller.signal;
+    this.busy = true;
+    this.error = '';
+    try {
+      await this.api.remove(row.id, signal);
+      if (!signal.aborted)
+        await this.history(
+          this.rows.length === 1 && this.page > 1 ? this.page - 1 : this.page,
+        );
+    } catch (e) {
+      if (!signal.aborted) this.error = message(e);
+    } finally {
+      if (!signal.aborted) this.busy = false;
+    }
+  }
+  private closed = false;
+  choose(file?: File) {
+    this.clearPreview();
+    this.error = '';
+    if (!file) return;
+    if (!validFile(file)) {
+      this.error = 'Hãy chọn tệp JPG, PNG hoặc MP4 không rỗng.';
+      return;
+    }
+    this.file = file;
+    this.preview = URL.createObjectURL(file);
+  }
+  clearPreview() {
+    if (this.preview) URL.revokeObjectURL(this.preview);
+    this.preview = '';
+    this.file = undefined;
+  }
+  async upload() {
+    if (!this.file || this.busy) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      const item = await this.api.upload(this.file);
+      if (this.closed) return;
+      this.clearPreview();
+      this.open(item);
+    } catch (e) {
+      this.error = message(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+  result = '';
+  filename = '';
+  async loadResult() {
+    const signal = this.controller.signal;
+    if (!this.item) return;
+    this.error = '';
+    try {
+      const blob = await this.api.download(this.item, signal);
+      if (signal.aborted) return;
+      this.result = URL.createObjectURL(blob);
+      this.filename =
+        'traffic-lens-' +
+        this.item.id +
+        '.' +
+        (blob.type === 'image/jpeg' ? 'jpg' : blob.type.split('/')[1]);
+    } catch (e) {
+      if (!signal.aborted) this.error = message(e);
+    }
+  }
+  labels = labels;
+  waiting = waiting;
+  private timer?: number;
+  private controller = new AbortController();
+  open(item: Detection) {
+    this.item = item;
+    if (item.status === 'COMPLETED') void this.loadResult();
+    if (waiting(item.status))
+      this.timer = window.setTimeout(() => this.refresh(), 5000);
+  }
+  async refresh() {
+    const signal = this.controller.signal;
+    if (!this.item || signal.aborted) return;
+    this.error = '';
+    try {
+      const item = await this.api.detail(this.item.id, signal);
+      if (!signal.aborted) this.open(item);
+    } catch (e) {
+      if (!signal.aborted) this.error = message(e);
+    }
+  }
+  reset() {
+    this.historyVisible = false;
+    this.busy = false;
+    if (this.result) URL.revokeObjectURL(this.result);
+    this.result = '';
+    window.clearTimeout(this.timer);
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.clearPreview();
+    this.item = undefined;
+    this.error = '';
+  }
+  ngOnDestroy() {
+    this.closed = true;
+    this.reset();
+  }
+}

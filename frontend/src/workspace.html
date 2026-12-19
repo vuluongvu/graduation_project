@@ -1,0 +1,145 @@
+<nav class="row">
+  <button class="link" (click)="reset()" [disabled]="busy">Phân tích</button>
+  <button class="link" (click)="history(page)" [disabled]="busy">
+    Lịch sử cá nhân
+  </button>
+</nav>
+@if (error) {
+  <p role="alert">{{ error }}</p>
+}
+@if (historyVisible) {
+  <h1>Lịch sử cá nhân</h1>
+  @if (busy) {
+    <p role="status">Đang cập nhật…</p>
+  }
+  @if (error) {
+    <button [disabled]="busy" (click)="history(page)">Thử lại</button>
+  }
+  @if (rows.length) {
+    <div class="panel">
+      @for (row of rows; track row.id) {
+        <article class="row">
+          <div>
+            <button class="link" [disabled]="busy" (click)="reset(); open(row)">
+              {{ row.originalName }}
+            </button>
+            <div>
+              {{ row.mediaType === 'IMAGE' ? 'Ảnh' : 'Video' }} ·
+              {{ labels[row.status] }} ·
+              {{ row.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+            </div>
+          </div>
+          <button
+            class="link red"
+            [disabled]="busy || waiting(row.status)"
+            (click)="remove(row)"
+            [attr.aria-label]="'Xóa ' + row.originalName"
+          >
+            Xóa
+          </button>
+        </article>
+      }
+      <div class="row">
+        <button [disabled]="busy || page === 1" (click)="history(page - 1)">
+          Trang trước
+        </button>
+        <span>Trang {{ page }} · {{ total }} tệp</span
+        ><button
+          [disabled]="busy || page * 10 >= total"
+          (click)="history(page + 1)"
+        >
+          Trang sau
+        </button>
+      </div>
+    </div>
+  } @else if (!busy && !error) {
+    <p>Bạn chưa phân tích tệp nào.</p>
+    <button (click)="reset()">Tải tệp đầu tiên</button>
+  }
+} @else if (item) {
+  @let current = item;
+  <div class="row">
+    <h1>{{ current.originalName }}</h1>
+    <button (click)="reset()">Phân tích tệp khác</button>
+  </div>
+  <section class="panel">
+    <h2 role="status">#{{ current.id }} · {{ labels[current.status] }}</h2>
+    @if (waiting(current.status)) {
+      @if (error) {
+        <button (click)="refresh()">Kiểm tra lại</button>
+      } @else {
+        <progress aria-label="Chờ kết quả"></progress>
+        <p>Trạng thái tự cập nhật sau mỗi 5 giây.</p>
+      }
+      @if (current.mediaType === 'VIDEO') {
+        <p>Máy chủ chưa hỗ trợ xử lý video.</p>
+      }
+    } @else if (current.status === 'FAILED') {
+      <p>
+        Không xử lý được tệp. Hãy kiểm tra định dạng và thử lại với tệp khác.
+      </p>
+    }
+    @if (current.status === 'COMPLETED') {
+      @if (result) {
+        @if (current.mediaType === 'IMAGE') {
+          <img [src]="result" alt="Kết quả nhận diện mũ bảo hiểm" />
+        } @else {
+          <video controls [src]="result"></video>
+        }
+        <div class="row">
+          <p>
+            <b class="red">■ Không đội mũ</b> · <b class="green">■ Có đội mũ</b>
+          </p>
+          <a class="button" [href]="result" [download]="filename"
+            >Tải kết quả</a
+          >
+        </div>
+        <p>
+          Khung màu là dự đoán của mô hình. Không có khung đỏ chưa đủ để kết
+          luận mọi người đều đội mũ.
+        </p>
+      } @else if (error) {
+        <button (click)="loadResult()">Tải lại kết quả</button>
+      } @else {
+        <p role="status">Đang tải kết quả…</p>
+      }
+    }
+  </section>
+} @else {
+  <h1>Phân tích ảnh và video</h1>
+  <div class="columns">
+    <section class="panel">
+      <h2>Tải tệp lên</h2>
+      <label
+        >Chọn ảnh hoặc video<input
+          type="file"
+          #picker
+          accept=".jpg,.jpeg,.png,.mp4"
+          [disabled]="busy"
+          (change)="choose(picker.files?.[0])"
+      /></label>
+      <p>JPG, PNG hoặc MP4 · Mỗi lần một tệp.</p>
+      @if (file?.type === 'video/mp4') {
+        <p>Máy chủ hiện chỉ xử lý ảnh. Video tải lên sẽ ở trạng thái chờ.</p>
+      }
+      <button (click)="upload()" [disabled]="!file || busy">
+        {{ busy ? 'Đang tải lên…' : 'Bắt đầu phân tích' }}
+      </button>
+    </section>
+    <section class="panel">
+      <h2>Xem trước</h2>
+      @if (file; as selected) {
+        @if (selected.type === 'video/mp4') {
+          <video controls [src]="preview"></video>
+        } @else {
+          <img [src]="preview" alt="Ảnh đã chọn" />
+        }
+        <p>
+          {{ selected.name }} · {{ (selected.size / 1048576).toFixed(2) }} MB
+        </p>
+      } @else {
+        <p>Chọn một tệp để xem trước tại đây.</p>
+      }
+    </section>
+  </div>
+}
