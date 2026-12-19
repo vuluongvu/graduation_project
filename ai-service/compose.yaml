@@ -1,0 +1,19 @@
+services:
+  ai:
+    build: .
+    gpus: all
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - type: bind
+        source: ../training/predict.py
+        target: /app/training/predict.py
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../training/runs/helmet_v10_3class_11s/weights/best.pt
+        target: /app/training/runs/helmet_v10_3class_11s/weights/best.pt
+        read_only: true
+        bind:
+          create_host_path: false

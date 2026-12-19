@@ -1,18 +1,47 @@
 # Nhận diện mũ bảo hiểm trên một ảnh
 
-Chạy các lệnh PowerShell từ thư mục gốc của repo. Dùng môi trường Python
-của phần training để tận dụng PyTorch đã cài. Nếu chưa có môi trường,
-xem `training/README.md`. Cần có trọng số tại
+Chạy các lệnh PowerShell từ thư mục gốc của repo. Chọn một trong hai cách
+khởi động dưới đây. Cả hai đều cần trọng số tại
 `training/runs/helmet_v10_3class_11s/weights/best.pt`.
 
-## Khởi động
+## Chạy bằng Docker với GPU NVIDIA
+
+Dùng Docker Desktop ở chế độ Linux containers với GPU NVIDIA và Docker
+Compose hỗ trợ `gpus: all`. Lần đầu cần tải image Ultralytics khoảng 3,6 GB.
+Không cần bật NestJS hay MySQL.
+
+```powershell
+docker compose -f ai-service/compose.yaml up -d --build
+docker compose -f ai-service/compose.yaml logs -f ai
+```
+
+Khi thấy `Application startup complete`, nhấn Ctrl+C để thoát xem log.
+API chỉ mở trên `127.0.0.1:8000`. Compose gắn `training/predict.py` và
+`best.pt` ở chế độ chỉ đọc. Sau khi đổi hai file này, khởi động lại
+container. Khi đổi code trong `ai-service`, chạy lại lệnh build ở trên.
+
+```powershell
+# Kiểm tra GPU và chạy test khi container đang hoạt động
+docker compose -f ai-service/compose.yaml exec ai python -c "import torch; print(torch.cuda.get_device_name(0))"
+docker compose -f ai-service/compose.yaml exec ai python -m unittest -v
+
+# Dừng dịch vụ sau khi thử xong
+docker compose -f ai-service/compose.yaml down
+```
+
+## Chạy bằng Python trên máy
+
+Dùng môi trường Python của phần training để tận dụng PyTorch đã cài.
+Nếu chưa có môi trường, xem `training/README.md`.
 
 ```powershell
 .\training\.venv\Scripts\python.exe -m pip install -r ai-service/requirements.txt
 .\training\.venv\Scripts\python.exe -m uvicorn main:app --app-dir ai-service
 ```
 
-Mở PowerShell thứ hai tại thư mục gốc để thử với một ảnh JPEG hoặc PNG.
+## Thử gửi ảnh
+
+Mở PowerShell tại thư mục gốc để thử với một ảnh JPEG hoặc PNG.
 Thay `anh.jpg` bằng đường dẫn ảnh của bạn và chọn tên đầu ra chưa dùng.
 
 ```powershell
