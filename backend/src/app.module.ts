@@ -39,6 +39,9 @@ import { join } from 'node:path';
             : join(homedir(), 'graduation_storage'),
         ),
         IMAGE_MAX_MB: Joi.number().integer().min(1).max(4095).default(10),
+        AI_SERVICE_URL: Joi.string()
+          .uri({ scheme: ['http', 'https'] })
+          .default('http://127.0.0.1:8000'),
         VIDEO_MAX_MB: Joi.number().integer().min(1).max(4095).default(100),
       }),
     }),

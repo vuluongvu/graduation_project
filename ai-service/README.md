@@ -20,6 +20,31 @@ API chỉ mở trên `127.0.0.1:8000`. Compose gắn `training/predict.py` và
 `best.pt` ở chế độ chỉ đọc. Sau khi đổi hai file này, khởi động lại
 container. Khi đổi code trong `ai-service`, chạy lại lệnh build ở trên.
 
+### Chạy cùng worker NestJS
+
+Khởi động AI trước để tạo mạng `ai-service_default`. Đợi FastAPI sẵn sàng
+rồi chạy lệnh sau từ gốc repo với MySQL đã có bảng `detections`.
+
+```powershell
+docker compose -f backend/compose.yaml up -d --build
+```
+
+NestJS gọi `http://ai:8000` trong Docker. Khi chạy NestJS trực tiếp trên máy,
+`AI_SERVICE_URL` mặc định là `http://127.0.0.1:8000`. Chỉ chạy một backend
+cho mỗi database vì lúc khởi động worker nhận lại mọi ảnh đang PROCESSING.
+Worker tự xử lý cả ảnh PENDING đã có từ trước. Video vẫn chờ.
+
+Sau khi upload ảnh qua NestJS, kiểm tra bản ghi bằng câu truy vấn sau.
+
+```sql
+SELECT id, status, outputKey, processingTimeMs, errorMessage
+FROM detections ORDER BY id DESC LIMIT 5;
+```
+
+COMPLETED nghĩa là NestJS đã lưu và kiểm tra ảnh JPEG trong STORAGE_ROOT.
+Nếu AI không phản hồi trong 60 giây, worker đánh dấu FAILED và giữ ảnh gốc.
+Ảnh FAILED không tự chạy lại.
+
 ```powershell
 # Kiểm tra GPU và chạy test khi container đang hoạt động
 docker compose -f ai-service/compose.yaml exec ai python -c "import torch; print(torch.cuda.get_device_name(0))"

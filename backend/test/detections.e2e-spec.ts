@@ -9,6 +9,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Detection } from '../src/detections/entities/detection.entity.js';
+import { DetectionsWorker } from '../src/detections/detections.worker.js';
 import { JwtService } from '@nestjs/jwt';
 
 // Use a separate migrated test database. Never fall back to the application's .env.
@@ -44,7 +45,7 @@ describe('POST /api/v1/detections', () => {
     const { AppModule } = await import('../src/app.module.js');
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    }).overrideProvider(DetectionsWorker).useValue({}).compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(

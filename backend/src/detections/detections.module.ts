@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { DetectionsController } from './detections.controller.js';
 import { DetectionsService } from './detections.service.js';
+import { DetectionsWorker } from './detections.worker.js';
 import { Detection } from './entities/detection.entity.js';
 import { FileStorageService, uploadLimits } from './file-storage.service.js';
 
@@ -29,6 +30,6 @@ import { FileStorageService, uploadLimits } from './file-storage.service.js';
     }),
   ],
   controllers: [DetectionsController],
-  providers: [DetectionsService, FileStorageService],
+  providers: [DetectionsService, FileStorageService, DetectionsWorker],
 })
 export class DetectionsModule {}

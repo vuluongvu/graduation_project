@@ -8,7 +8,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { open, rename, unlink } from 'node:fs/promises';
+import { openAsBlob } from 'node:fs';
+import { open, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { MediaType } from './entities/detection.entity.js';
@@ -34,6 +35,33 @@ export class FileStorageService {
   private readonly logger = new Logger(FileStorageService.name);
 
   constructor(private readonly config: ConfigService) {}
+
+  openImage(inputKey: string) {
+    if (!/^[\da-f-]+\.(jpe?g|png)$/.test(inputKey)) {
+      throw new Error('Invalid image key');
+    }
+    const path = join(this.config.getOrThrow<string>('STORAGE_ROOT'), inputKey);
+    return openAsBlob(path, {
+      type: inputKey.endsWith('.png') ? 'image/png' : 'image/jpeg',
+    });
+  }
+
+  async saveResult(jpeg: Buffer) {
+    const outputKey = randomUUID() + '.jpg';
+    const path = join(this.config.getOrThrow<string>('STORAGE_ROOT'), outputKey);
+    try {
+      await writeFile(path, jpeg, { flag: 'wx' });
+      // Dùng lại FFmpeg để phát hiện phản hồi JPEG bị hỏng.
+      const input = this.ffmpegInput('.jpg', 'image/jpeg', jpeg);
+      await this.decodeFirstFrame(path, input);
+      return { outputKey, path };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        await this.remove(path);
+      }
+      throw error;
+    }
+  }
 
   async validateAndStore(file: DiskUpload) {
     const ext = extname(file.originalname).toLowerCase();
