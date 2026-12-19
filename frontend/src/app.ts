@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, NgZone, inject } from '@angular/core';
 import { Api, ApiError, message } from './api';
 @Component({
   selector: 'app-root',
@@ -7,6 +7,36 @@ import { Api, ApiError, message } from './api';
 })
 export class App {
   api = new Api();
+  private zone = inject(NgZone);
+  googleId = document.querySelector<HTMLMetaElement>(
+    'meta[name="google-client-id"]',
+  )?.content;
+  googleClient?: { requestCode(): void };
+  constructor() {
+    if (!this.googleId) return;
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.onload = () => {
+      this.googleClient = google.accounts.oauth2.initCodeClient({
+        client_id: this.googleId!,
+        scope: 'openid email profile',
+        ux_mode: 'popup',
+        callback: ({ code }) =>
+          this.zone.run(() => {
+            if (code) void this.authenticate('google', { code });
+            else this.error = 'Google chưa cấp quyền đăng nhập.';
+          }),
+        error_callback: () =>
+          this.zone.run(() => {
+            this.error = 'Cửa sổ Google đã đóng hoặc bị chặn.';
+          }),
+      });
+    };
+    script.onerror = () => {
+      this.error = 'Không tải được đăng nhập Google.';
+    };
+    document.head.append(script);
+  }
   register = false;
   busy = false;
   error = '';
@@ -38,7 +68,7 @@ export class App {
       : { username, password };
     void this.authenticate(this.register ? 'register' : 'login', body);
   }
-  async authenticate(method: 'login' | 'register', body: object) {
+  async authenticate(method: 'login' | 'register' | 'google', body: object) {
     if (this.busy) return;
     this.busy = true;
     this.error = '';
@@ -56,3 +86,16 @@ export class App {
     }
   }
 }
+declare const google: {
+  accounts: {
+    oauth2: {
+      initCodeClient(config: {
+        client_id: string;
+        scope: string;
+        ux_mode: 'popup';
+        callback: (response: { code?: string }) => void;
+        error_callback: () => void;
+      }): { requestCode(): void };
+    };
+  };
+};

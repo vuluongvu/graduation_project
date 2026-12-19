@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Api } from '../src/api.ts';
-for (const method of ['login', 'register']) {
+for (const method of ['login', 'register', 'google']) {
   test(method + ' exchanges credentials for a bearer token', async (t) => {
     const api = new Api();
-    const body = { username: 'abcdefgh', password: 'abcdefgh' };
+    const body =
+      method === 'google'
+        ? { code: 'test-code' }
+        : { username: 'abcdefgh', password: 'abcdefgh' };
     const fetch = t.mock.method(globalThis, 'fetch', async (url, init) => {
       if (url === '/api/v1/auth/' + method) {
         assert.deepEqual(JSON.parse(init.body), body);

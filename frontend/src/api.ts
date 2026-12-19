@@ -30,10 +30,13 @@ export class Api {
     const result = await response.json();
     return result.data;
   }
-  async signIn(method: 'login' | 'register', body: object) {
+  async signIn(method: 'login' | 'register' | 'google', body: object) {
     const data = await this.request<{ accessToken: string }>('auth/' + method, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
       body: JSON.stringify(body),
     });
     if (!data?.accessToken) throw new Error('Thiếu mã đăng nhập');

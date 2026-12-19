@@ -145,3 +145,29 @@ button.link:hover {
 [role='alert'] {
   color: #a52121;
 }
+.google,
+.google:hover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  color: #303134;
+  background: white;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  min-height: 40px;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  color: #53647c;
+}
+.or:after,
+.or:before {
+  content: '';
+  flex: 1;
+  border-top: 1px solid #b7c5dc;
+}
