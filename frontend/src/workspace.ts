@@ -1,5 +1,5 @@
 import { Component, Input, OnDestroy } from '@angular/core';
-import { Api, Detection, validFile, message } from './api';
+import { Api, Detection, validFile, message, labels, waiting } from './api';
 @Component({
   selector: 'app-workspace',
   standalone: true,
@@ -37,14 +37,37 @@ export class Workspace implements OnDestroy {
       const item = await this.api.upload(this.file);
       if (this.closed) return;
       this.clearPreview();
-      this.item = item;
+      this.open(item);
     } catch (e) {
       this.error = message(e);
     } finally {
       this.busy = false;
     }
   }
+  labels = labels;
+  waiting = waiting;
+  private timer?: number;
+  private controller = new AbortController();
+  open(item: Detection) {
+    this.item = item;
+    if (waiting(item.status))
+      this.timer = window.setTimeout(() => this.refresh(), 5000);
+  }
+  async refresh() {
+    const signal = this.controller.signal;
+    if (!this.item || signal.aborted) return;
+    this.error = '';
+    try {
+      const item = await this.api.detail(this.item.id, signal);
+      if (!signal.aborted) this.open(item);
+    } catch (e) {
+      if (!signal.aborted) this.error = message(e);
+    }
+  }
   reset() {
+    window.clearTimeout(this.timer);
+    this.controller.abort();
+    this.controller = new AbortController();
     this.clearPreview();
     this.item = undefined;
     this.error = '';

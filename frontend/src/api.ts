@@ -28,7 +28,19 @@ export function validFile(file: File) {
     types[extension] === file.type
   );
 }
+export const labels = {
+  PENDING: 'Đang chờ',
+  PROCESSING: 'Đang xử lý',
+  COMPLETED: 'Hoàn thành',
+  FAILED: 'Thất bại',
+};
+export function waiting(status: Detection['status']) {
+  return status === 'PENDING' || status === 'PROCESSING';
+}
 export class Api {
+  detail(id: number, signal: AbortSignal) {
+    return this.request<Detection>('detections/' + id, { signal });
+  }
   upload(file: File) {
     const body = new FormData();
     body.set('file', file);

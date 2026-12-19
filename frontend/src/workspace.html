@@ -6,7 +6,24 @@
     <h1>{{ current.originalName }}</h1>
     <button (click)="reset()">Phân tích tệp khác</button>
   </div>
-  <p role="status">Đã tải lên · Mã #{{ current.id }}</p>
+  <section class="panel">
+    <h2 role="status">#{{ current.id }} · {{ labels[current.status] }}</h2>
+    @if (waiting(current.status)) {
+      @if (error) {
+        <button (click)="refresh()">Kiểm tra lại</button>
+      } @else {
+        <progress aria-label="Chờ kết quả"></progress>
+        <p>Trạng thái tự cập nhật sau mỗi 5 giây.</p>
+      }
+      @if (current.mediaType === 'VIDEO') {
+        <p>Máy chủ chưa hỗ trợ xử lý video.</p>
+      }
+    } @else if (current.status === 'FAILED') {
+      <p>
+        Không xử lý được tệp. Hãy kiểm tra định dạng và thử lại với tệp khác.
+      </p>
+    }
+  </section>
 } @else {
   <h1>Phân tích ảnh và video</h1>
   <div class="columns">

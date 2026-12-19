@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Api, validFile } from '../src/api.ts';
+import { Api, validFile, waiting } from '../src/api.ts';
 test('check type, extension and size', () => {
   for (const [name, type, ok] of [
     ['a.JPG', 'image/jpeg', true],
@@ -26,4 +26,19 @@ test('upload uses authenticated multipart field file', async (t) => {
     return Response.json({ data: { id: 3, status: 'PENDING' } });
   });
   assert.equal((await api.upload(file)).id, 3);
+});
+test('only pending and processing jobs need polling', () => {
+  assert.deepEqual(
+    ['PENDING', 'PROCESSING', 'FAILED', 'COMPLETED'].map(waiting),
+    [true, true, false, false],
+  );
+});
+test('status request can be cancelled on exit', async (t) => {
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, '/api/v1/detections/3');
+    assert.equal(init.signal, signal);
+    return Response.json({ data: { id: 3, status: 'FAILED' } });
+  });
+  assert.equal((await new Api().detail(3, signal)).status, 'FAILED');
 });
