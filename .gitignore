@@ -34,6 +34,9 @@ outputs/
 # IDE and editor specific files
 .vscode/
 
+# angular ignore
+**/.angular/
+
 # agents ignore 
 AGENTS.md
 docs/
