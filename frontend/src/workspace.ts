@@ -1,10 +1,10 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, PercentPipe } from '@angular/common';
 import { Component, Input, OnDestroy } from '@angular/core';
 import { Api, Detection, validFile, message, labels, waiting } from './api';
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, PercentPipe],
   templateUrl: './workspace.html',
 })
 export class Workspace implements OnDestroy {
@@ -83,7 +83,7 @@ export class Workspace implements OnDestroy {
     try {
       const item = await this.api.upload(this.file);
       if (this.closed) return;
-      this.clearPreview();
+      if (item.mediaType !== 'IMAGE') this.clearPreview();
       this.open(item);
     } catch (e) {
       this.error = message(e);

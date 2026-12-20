@@ -2,7 +2,7 @@
 
 Chạy các lệnh PowerShell từ thư mục gốc của repo. Chọn một trong hai cách
 khởi động dưới đây. Cả hai đều cần trọng số tại
-`training/runs/helmet_v10_3class_11s/weights/best.pt`.
+`training/runs/helmet_v11_3class_11s/weights/best.pt`.
 
 ## Chạy bằng Docker với GPU NVIDIA
 

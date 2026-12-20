@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from threading import Lock
 from pathlib import Path
+import json
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -37,6 +38,22 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan, openapi_url=None)
 
 
+def result_stats(detector, count, score_sum):
+    checkpoint = detector.model.ckpt
+    metrics = checkpoint.get("train_metrics") or {}
+    stats = {
+        "model": DEFAULT_WEIGHTS.parent.parent.name,
+        "count": count,
+        "confidence": score_sum / count if count else None,
+    }
+    if checkpoint.get("train_args", {}).get("split") == "val":
+        keys = ["precision", "recall", "mAP50", "mAP50-95"]
+        values = [metrics.get(f"metrics/{key}(B)") for key in keys]
+        if all(isinstance(x, (float, int)) and 0 <= x <= 1 for x in values):
+            stats["validation"] = dict(zip(keys, values))
+    return json.dumps(stats, allow_nan=False)
+
+
 def read_image(file: UploadFile) -> np.ndarray:
     if file.size and file.size > MAX_BYTES:
         raise HTTPException(413, "Ảnh vượt quá 10 MB")
@@ -66,7 +83,8 @@ def predict_image(request: Request, file: UploadFile) -> Response:
         ok, jpeg = cv2.imencode(".jpg", result)
         if not ok:
             raise HTTPException(500, "Không mã hóa được ảnh kết quả")
-        return Response(jpeg.tobytes(), media_type="image/jpeg")
+        stats = result_stats(request.app.state.detector, len(heads), sum(float(h[1]) for h in heads))
+        return Response(jpeg.tobytes(), media_type="image/jpeg", headers={"X-Result-Stats": stats})
 
 
 def video_directory():
@@ -97,6 +115,8 @@ def process_video(source: Path, output: Path, device: str):
             "-movflags", "+faststart", str(output),
         ]
         frames = processed = 0
+        count = 0
+        score_sum = 0.0
         inference = 0.0
         start = perf_counter()
         with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
@@ -111,6 +131,8 @@ def process_video(source: Path, output: Path, device: str):
                     raise HTTPException(400, "Cannot decode frame")
                 t = perf_counter()
                 heads, bikes = detector.predict_frame(frame, track=True)
+                count += len(heads)
+                score_sum += sum(float(h[1]) for h in heads)
                 inference += perf_counter() - t
                 result = annotate_frame(frame, heads, bikes, draw_bwrs=False)
                 encoder.stdin.write(result.tobytes())
@@ -120,6 +142,7 @@ def process_video(source: Path, output: Path, device: str):
         if encoder.returncode:
             raise HTTPException(500, "Cannot encode video")
         return {
+            "X-Result-Stats": result_stats(detector, count, score_sum),
             "X-Total-Frames": str(processed),
             "X-Inference-Time-Ms": str(round(inference * 1000)),
             "X-Processing-Fps": str(processed / (perf_counter() - start)),

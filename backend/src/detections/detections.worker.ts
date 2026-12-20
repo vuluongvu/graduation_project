@@ -7,12 +7,26 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import Joi from 'joi';
 import {
   Detection,
   DetectionStatus,
   MediaType,
 } from './entities/detection.entity.js';
 import { FileStorageService } from './file-storage.service.js';
+
+const score = Joi.number().min(0).max(1).required();
+const resultStats = Joi.object({
+  model: Joi.string().max(255).required(),
+  count: Joi.number().integer().min(0).required(),
+  confidence: score.allow(null),
+  validation: Joi.object({
+    precision: score,
+    recall: score,
+    mAP50: score,
+    'mAP50-95': score,
+  }),
+});
 
 @Injectable()
 export class DetectionsWorker
@@ -138,8 +152,11 @@ export class DetectionsWorker
         throw new Error('Invalid video metrics');
       }
       output = await this.storage.saveResult(job.inputKey, response.body);
+      const header = response.headers.get('x-result-stats');
+      const stats = header ? Joi.attempt(JSON.parse(header), resultStats) : null;
       const saved = await this.repository.update(processing, {
         status: DetectionStatus.COMPLETED,
+        ...(stats && { modelVersion: stats.model, configuration: { stats } }),
         ...metrics,
         outputKey: output.outputKey,
         processingTimeMs: Date.now() - start,

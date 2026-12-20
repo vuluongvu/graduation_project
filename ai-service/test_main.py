@@ -26,9 +26,21 @@ class ImageApiTest(unittest.TestCase):
                 response = self.upload(data.getvalue())
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.headers["content-type"], "image/jpeg")
+                stats = json.loads(response.headers["x-result-stats"])
+                self.assertIsNone(stats["confidence"])
+                self.assertEqual(stats["count"], 0)
                 with Image.open(BytesIO(response.content)) as result:
                     self.assertEqual(result.size, (320, 240))
                     self.assertIsNone(result.getbbox())
+
+    def test_confidence_matches_drawn_boxes(self):
+        data = BytesIO()
+        Image.new("RGB", (320, 240)).save(data, "PNG")
+        heads = [(0, 0.7, [10, 40, 60, 90], None), (1, 0.9, [80, 40, 130, 90], None)]
+        with patch.object(app.state.detector, "predict_image", return_value=(heads, [])):
+            stats = json.loads(self.upload(data.getvalue()).headers["x-result-stats"])
+            self.assertEqual(stats["count"], 2)
+            self.assertAlmostEqual(stats["confidence"], 0.8)
 
     def test_missing_file(self):
         self.assertEqual(self.client.post("/predict/image").status_code, 422)

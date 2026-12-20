@@ -13,6 +13,18 @@ export interface Detection {
   status: 'PENDING' | 'PROCESSING' | 'FAILED' | 'COMPLETED';
   createdAt?: string;
   errorMessage?: string | null;
+  processingTimeMs?: number | null;
+  stats?: {
+    model: string;
+    count: number;
+    confidence: number | null;
+    validation?: {
+      precision: number;
+      recall: number;
+      mAP50: number;
+      'mAP50-95': number;
+    };
+  } | null;
 }
 export function validFile(file: File) {
   const extension = file.name.split('.').pop()?.toLowerCase();

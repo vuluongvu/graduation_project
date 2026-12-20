@@ -41,10 +41,12 @@ export class DetectionsService {
         processingFps: true,
         inferenceTimeMs: true,
         processingTimeMs: true,
+        configuration: true,
       },
     });
     if (!row) throw new NotFoundException();
-    return row;
+    const { configuration, ...detail } = row;
+    return { ...detail, stats: configuration?.stats ?? null };
   }
 
   async download(userId: number, id: number) {

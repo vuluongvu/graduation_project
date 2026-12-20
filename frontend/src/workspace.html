@@ -79,7 +79,18 @@
     @if (current.status === 'COMPLETED') {
       @if (result) {
         @if (current.mediaType === 'IMAGE') {
-          <img [src]="result" alt="Kết quả nhận diện mũ bảo hiểm" />
+          <div class="comparison">
+            @if (preview) {
+              <figure>
+                <figcaption>Ảnh gốc</figcaption>
+                <img [src]="preview" alt="Ảnh đã tải lên" />
+              </figure>
+            }
+            <figure>
+              <figcaption>Kết quả nhận diện</figcaption>
+              <img [src]="result" alt="Kết quả nhận diện mũ bảo hiểm" />
+            </figure>
+          </div>
         } @else {
           <video controls [src]="result"></video>
         }
@@ -91,10 +102,34 @@
             >Tải kết quả</a
           >
         </div>
-        <p>
-          Khung màu là dự đoán của mô hình. Không có khung đỏ chưa đủ để kết
-          luận mọi người đều đội mũ.
-        </p>
+        @if (current.stats; as stats) {
+          <h2>Thống kê lần xử lý này</h2>
+          <dl class="scores">
+            <div><dt>Độ tin cậy trung bình</dt>
+              <dd>{{ stats.confidence === null ? '—' : (stats.confidence | percent:'1.1-1') }}</dd>
+            </div>
+            <div><dt>Số khung dự đoán</dt><dd>{{ stats.count }}</dd></div>
+            @if (current.processingTimeMs != null) {
+              <div><dt>Thời gian xử lý</dt><dd>{{ current.processingTimeMs }} ms</dd></div>
+            }
+          </dl>
+          @if (!stats.count) {
+            <p>Không có khung dự đoán để tính độ tin cậy.</p>
+          } @else if (current.mediaType === 'VIDEO') {
+            <p>Tính trên tất cả khung dự đoán trong các hình đã xử lý. Một người có thể xuất hiện nhiều lần.</p>
+          }
+          @if (stats.validation; as val) {
+            <h2>Đánh giá mô hình trên tập validation</h2>
+            <p>{{ stats.model }} · Các chỉ số dưới đây được đo trên dữ liệu có nhãn, không tính từ tệp bạn tải lên.</p>
+            <dl class="scores">
+              <div><dt>Precision (P)</dt><dd>{{ val.precision | percent:'1.2-2' }}</dd></div>
+              <div><dt>Recall (R)</dt><dd>{{ val.recall | percent:'1.2-2' }}</dd></div>
+              <div><dt>mAP50</dt><dd>{{ val.mAP50 | percent:'1.2-2' }}</dd></div>
+              <div><dt>mAP50–95</dt><dd>{{ val['mAP50-95'] | percent:'1.2-2' }}</dd></div>
+            </dl>
+          }
+        }
+        <p>Không có khung đỏ chưa đủ để kết luận mọi người đều đội mũ.</p>
       } @else if (error) {
         <button (click)="loadResult()">Tải lại kết quả</button>
       } @else {

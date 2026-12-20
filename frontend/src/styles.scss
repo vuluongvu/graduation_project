@@ -238,3 +238,29 @@ article div {
 button.link.red {
   color: #af2525;
 }
+.comparison, .scores {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.comparison figure {
+  margin: 0 0 16px;
+}
+.comparison figcaption {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.scores {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.scores div {
+  background: #eff4fb;
+  padding: 14px;
+  color: #38506f;
+}
+.scores dd {
+  margin: 6px 0 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #192a42;
+}

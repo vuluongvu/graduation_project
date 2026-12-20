@@ -44,6 +44,10 @@ describe('DetectionsWorker', () => {
 
   it('claims the oldest pending image and saves the JPEG before completion', async () => {
     const { worker, repository, storage, fetchImage } = setup();
+    const stats = { model: 'v11', count: 2, confidence: 0.8 };
+    fetchImage.mockResolvedValueOnce(new Response('jpeg', {
+      headers: { 'content-type': 'image/jpeg', 'x-result-stats': JSON.stringify(stats) },
+    }));
     await worker.processNext();
     expect(repository.findOne).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -68,6 +72,8 @@ describe('DetectionsWorker', () => {
       expect.objectContaining({
         status: 'COMPLETED',
         outputKey: 'out.jpg',
+        configuration: { stats },
+        modelVersion: 'v11',
         processingTimeMs: expect.any(Number),
         completedAt: expect.any(Date),
       }),
