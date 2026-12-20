@@ -197,6 +197,8 @@ describe('POST /api/v1/detections', () => {
           .auth(jwt, { type: 'bearer' });
       await request(app.getHttpServer()).get(path).expect(401);
       await get('', other).expect(404);
+      await get('/original', other).expect(404);
+      await get('/original', token).expect(200).expect('Content-Type', mime);
       await get('/download', token).expect(409);
       const detail = (await get('', token).expect(200)).body.data;
       expect(detail.status).toBe('PENDING');

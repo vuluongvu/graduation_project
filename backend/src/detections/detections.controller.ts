@@ -27,6 +27,13 @@ export class DetectionsController {
     return this.detections.detail(userId, id);
   }
 
+  @Get(':id/original')
+  @Auth()
+  @Header('Cache-Control', 'private, no-store')
+  original(@CurrentUser('userId') userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.detections.download(userId, id, true);
+  }
+
   @Get(':id/download')
   @Auth()
   @Header('Cache-Control', 'private, no-store')

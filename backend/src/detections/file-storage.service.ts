@@ -61,19 +61,20 @@ export class FileStorageService {
     });
   }
 
-  async openResult(inputKey: string, outputKey: string) {
-    if (outputKey !== this.resultKey(inputKey)) throw new NotFoundException();
+  async openMedia(inputKey: string, outputKey?: string) {
+    const expected = this.resultKey(inputKey);
+    if (outputKey !== undefined && outputKey !== expected) throw new NotFoundException();
     const path = join(
       this.config.getOrThrow<string>('STORAGE_ROOT'),
-      outputKey,
+      outputKey ?? inputKey,
     );
     const handle = await open(path, 'r').catch((error) => {
       if (error.code === 'ENOENT') throw new NotFoundException();
       throw error;
     });
     return new StreamableFile(handle.createReadStream(), {
-      type: outputKey.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
-      disposition: `attachment; filename="${outputKey}"`,
+      type: inputKey.endsWith('.mp4') ? 'video/mp4' : !outputKey && inputKey.endsWith('.png') ? 'image/png' : 'image/jpeg',
+      disposition: `attachment; filename="${outputKey ?? inputKey}"`,
     });
   }
 

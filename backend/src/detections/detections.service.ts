@@ -49,16 +49,17 @@ export class DetectionsService {
     return { ...detail, stats: configuration?.stats ?? null };
   }
 
-  async download(userId: number, id: number) {
+  async download(userId: number, id: number, original = false) {
     this.checkUser(userId);
     const row = await this.repository.findOne({
       where: { userId, id },
       select: { inputKey: true, outputKey: true, status: true },
     });
     if (!row) throw new NotFoundException();
+    if (original) return this.storage.openMedia(row.inputKey);
     if (row.status !== DetectionStatus.COMPLETED || !row.outputKey)
       throw new ConflictException('Result not available');
-    return this.storage.openResult(row.inputKey, row.outputKey);
+    return this.storage.openMedia(row.inputKey, row.outputKey);
   }
 
   async create(
