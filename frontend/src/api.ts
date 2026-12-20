@@ -14,6 +14,9 @@ export interface Detection {
   createdAt?: string;
   errorMessage?: string | null;
   processingTimeMs?: number | null;
+  totalFrames?: number | null;
+  processingFps?: number | null;
+  inferenceTimeMs?: number | null;
   stats?: {
     model: string;
     count: number;
@@ -94,9 +97,9 @@ export class Api {
     }
     return response;
   }
-  async download(item: Detection, signal: AbortSignal) {
+  async download(item: Detection, signal: AbortSignal, source: 'original' | 'download' = 'download') {
     const response = await this.response(
-      'detections/' + item.id + '/download',
+      'detections/' + item.id + '/' + source,
       { signal },
     );
     const blob = await response.blob();

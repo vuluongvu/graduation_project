@@ -46,6 +46,17 @@ test('status request can be cancelled on exit', async (t) => {
   });
   assert.equal((await new Api().detail(3, signal)).status, 'FAILED');
 });
+test('comparison fetches the private original with the current JWT', async (t) => {
+  const api = new Api();
+  api.token = 'test';
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, '/api/v1/detections/9/original');
+    assert.equal(init.headers.get('Authorization'), 'Bearer test');
+    return new Response('png', {headers:{'Content-Type':'image/png'}});
+  });
+  const blob = await api.download({id:9,mediaType:'IMAGE'}, new AbortController().signal, 'original');
+  assert.equal(blob.type, 'image/png');
+});
 test('download uses bearer and rejects non-media results', async (t) => {
   const api = new Api();
   api.token = 'test';

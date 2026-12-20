@@ -81,6 +81,9 @@
     }
     @if (current.status === 'COMPLETED') {
       @if (result) {
+        @if (originalError) {
+          <p role="alert">Không tải được bản gốc. <button (click)="loadOriginal()">Thử lại</button></p>
+        }
         @if (current.mediaType === 'IMAGE') {
           <div class="comparison">
             @if (preview) {
@@ -95,7 +98,18 @@
             </figure>
           </div>
         } @else {
-          <video controls [src]="result"></video>
+          <div class="comparison">
+            @if (preview) {
+              <figure>
+                <figcaption>Video gốc</figcaption>
+                <video controls playsinline [src]="preview"></video>
+              </figure>
+            }
+            <figure>
+              <figcaption>Kết quả nhận diện</figcaption>
+              <video controls playsinline [src]="result"></video>
+            </figure>
+          </div>
         }
         <div class="row">
           <p>
@@ -106,12 +120,21 @@
           >
         </div>
         @if (current.stats; as stats) {
-          <h2>Thống kê lần xử lý này</h2>
+          <h2>Thống kê lần xử lý này · {{ stats.model }}</h2>
           <dl class="scores">
             <div><dt>Độ tin cậy trung bình</dt>
               <dd>{{ stats.confidence === null ? '—' : (stats.confidence | percent:'1.1-1') }}</dd>
             </div>
             <div><dt>Số khung dự đoán</dt><dd>{{ stats.count }}</dd></div>
+            @if (current.totalFrames != null) {
+              <div><dt>Số hình đã xử lý</dt><dd>{{ current.totalFrames }}</dd></div>
+            }
+            @if (current.processingFps != null) {
+              <div><dt>Tốc độ xử lý</dt><dd>{{ current.processingFps.toFixed(1) }} FPS</dd></div>
+            }
+            @if (current.inferenceTimeMs != null) {
+              <div><dt>Thời gian suy luận</dt><dd>{{ current.inferenceTimeMs }} ms</dd></div>
+            }
             @if (current.processingTimeMs != null) {
               <div><dt>Thời gian xử lý</dt><dd>{{ current.processingTimeMs }} ms</dd></div>
             }

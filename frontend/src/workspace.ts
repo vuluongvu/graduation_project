@@ -89,12 +89,24 @@ export class Workspace implements OnDestroy {
       const item = await this.api.upload(this.file);
       if (this.closed) return;
       this.page = 1;
-      if (item.mediaType !== 'IMAGE') this.clearPreview();
+      this.file = undefined;
       this.open(item);
     } catch (e) {
       this.error = message(e);
     } finally {
       this.busy = false;
+    }
+  }
+  originalError = '';
+  async loadOriginal() {
+    if (!this.item || this.preview) return;
+    const signal = this.controller.signal;
+    this.originalError = '';
+    try {
+      const blob = await this.api.download(this.item, signal, 'original');
+      if (!signal.aborted) this.preview = URL.createObjectURL(blob);
+    } catch (e) {
+      if (!signal.aborted) this.originalError = message(e);
     }
   }
   result = '';
@@ -122,7 +134,10 @@ export class Workspace implements OnDestroy {
   private controller = new AbortController();
   open(item: Detection) {
     this.item = item;
-    if (item.status === 'COMPLETED') void this.loadResult();
+    if (item.status === 'COMPLETED') {
+      void this.loadOriginal();
+      void this.loadResult();
+    }
     if (waiting(item.status))
       this.timer = window.setTimeout(() => this.refresh(), 5000);
   }
@@ -138,6 +153,7 @@ export class Workspace implements OnDestroy {
     }
   }
   reset() {
+    this.originalError = '';
     this.historyVisible = false;
     this.busy = false;
     if (this.result) URL.revokeObjectURL(this.result);
