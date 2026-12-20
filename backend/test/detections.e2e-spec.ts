@@ -146,6 +146,22 @@ describe('POST /api/v1/detections', () => {
     expect(await readdir(root)).toHaveLength(4);
   }, 30000);
 
+  it('paginates only the owner history without storage keys', async () => {
+    await post().attach('file', jpg, 'first.jpg').expect(201);
+    await post().attach('file', jpg, 'second.jpg').expect(201);
+    await post(other).attach('file', jpg, 'private.jpg').expect(201);
+    const history = (page: number) => request(app.getHttpServer()).get(url+'?limit=1&page='+page).auth(token, {type:'bearer'});
+    await request(app.getHttpServer()).get(url).expect(401);
+    await history(0).expect(400);
+    const first = (await history(1).expect(200)).body.data;
+    const second = (await history(2).expect(200)).body.data;
+    expect(first.total).toBe(await db.getRepository(Detection).countBy({userId:ids[0]}));
+    expect(first.items).toHaveLength(1);
+    expect(first.items[0].originalName).toBe('second.jpg');
+    expect(first.items[0]).not.toHaveProperty('inputKey');
+    expect(first.items[0].id).toBeGreaterThan(second.items[0].id);
+  });
+
   it('pairs PNG and JPEG keys, supports old inputs and retries', async () => {
     const storage = app.get(FileStorageService);
     const id = randomUUID();

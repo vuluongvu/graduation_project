@@ -24,6 +24,21 @@ export class DetectionsService {
       throw new UnauthorizedException();
   }
 
+  async history(userId: number, page: number, limit: number) {
+    this.checkUser(userId);
+    const skip = (page - 1) * limit;
+    if (page < 1 || limit < 1 || limit > 50 || !Number.isSafeInteger(skip))
+      throw new BadRequestException('Invalid pagination');
+    const [items, total] = await this.repository.findAndCount({
+      where: { userId },
+      select: { id: true, originalName: true, fileSize: true, mediaType: true, status: true, createdAt: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip,
+      take: limit,
+    });
+    return { items, total };
+  }
+
   async detail(userId: number, id: number) {
     this.checkUser(userId);
     const row = await this.repository.findOne({

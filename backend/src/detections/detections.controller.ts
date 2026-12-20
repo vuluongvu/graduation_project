@@ -1,5 +1,7 @@
 import {
   Controller,
+  Query,
+  DefaultValuePipe,
   Delete,
   HttpCode,
   Get,
@@ -19,6 +21,17 @@ import type { DiskUpload } from './file-storage.service.js';
 @Controller('detections')
 export class DetectionsController {
   constructor(private readonly detections: DetectionsService) {}
+
+  @Get()
+  @Auth()
+  @Header('Cache-Control', 'private, no-store')
+  history(
+    @CurrentUser('userId') userId: number,
+    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
+    @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
+  ) {
+    return this.detections.history(userId, page, limit);
+  }
 
   @Get(':id')
   @Auth()
