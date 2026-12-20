@@ -232,6 +232,24 @@ describe('POST /api/v1/detections', () => {
     30000,
   );
 
+  it('deletes only finished jobs owned by the caller and cleans both files', async () => {
+    const id = (await post().attach('file', jpg, 'delete.jpg').expect(201)).body.data.id;
+    const del = (jwt: string) => request(app.getHttpServer()).delete(url + '/' + id).auth(jwt, {type: 'bearer'});
+    const repo = db.getRepository(Detection);
+    const row = await repo.findOneByOrFail({id});
+    await del(token).expect(409);
+    await repo.update({id}, {status: DetectionStatus.PROCESSING});
+    await del(token).expect(409);
+    const output = await app.get(FileStorageService).saveResult(row.inputKey, new Response(new Uint8Array(jpg)).body!);
+    await repo.update({id}, {status: DetectionStatus.COMPLETED, outputKey: output.outputKey});
+    await del(other).expect(404);
+    expect(await readFile(output.path)).toEqual(jpg);
+    await del(token).expect(204);
+    await del(token).expect(404);
+    expect(await readdir(root)).not.toContain(row.inputKey);
+    expect(await readdir(root)).not.toContain(output.outputKey);
+  },30000);
+
   it('removes partial video output on stream failure', async () => {
     const storage = app.get(FileStorageService);
     const before = await readdir(root);

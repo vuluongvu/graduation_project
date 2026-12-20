@@ -216,6 +216,20 @@ export class FileStorageService {
     }
   }
 
+  async removeDetection(inputKey: string, outputKey: string | null) {
+    const expected = this.resultKey(inputKey);
+    if (outputKey && outputKey !== expected) throw new Error('Invalid result key');
+    const root = this.config.getOrThrow<string>('STORAGE_ROOT');
+    // Có thể thử lại nếu lần xóa trước bị gián đoạn.
+    for (const key of [expected + '.tmp', expected, inputKey]) {
+      try {
+        await unlink(join(root, key));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+  }
+
   async remove(path: string) {
     try {
       await unlink(path);

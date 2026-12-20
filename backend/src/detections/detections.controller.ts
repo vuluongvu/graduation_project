@@ -1,5 +1,7 @@
 import {
   Controller,
+  Delete,
+  HttpCode,
   Get,
   Param,
   ParseIntPipe,
@@ -42,6 +44,13 @@ export class DetectionsController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.detections.download(userId, id);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @Auth()
+  remove(@CurrentUser('userId') userId: number, @Param('id', ParseIntPipe) id: number) {
+    return this.detections.remove(userId, id);
   }
 
   @Post()

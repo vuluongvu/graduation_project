@@ -62,6 +62,21 @@ export class DetectionsService {
     return this.storage.openMedia(row.inputKey, row.outputKey);
   }
 
+  async remove(userId: number, id: number) {
+    this.checkUser(userId);
+    await this.repository.manager.transaction(async (manager) => {
+      const row = await manager.findOne(Detection, {
+        where: { userId, id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!row) throw new NotFoundException();
+      if (row.status !== DetectionStatus.COMPLETED && row.status !== DetectionStatus.FAILED)
+        throw new ConflictException('Detection is still active');
+      await this.storage.removeDetection(row.inputKey, row.outputKey);
+      await manager.delete(Detection, { userId, id });
+    });
+  }
+
   async create(
     userId: number,
     file?: DiskUpload,
