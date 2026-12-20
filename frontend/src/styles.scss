@@ -32,6 +32,16 @@ header .wrap {
   min-height: 84px;
   padding-block: 14px;
 }
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  min-width: 0;
+}
+.account-actions button {
+  white-space: nowrap;
+}
 strong {
   font-size: 34px;
   letter-spacing: -1.7px;
