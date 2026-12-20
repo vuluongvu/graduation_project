@@ -1,11 +1,12 @@
 import { DatePipe, PercentPipe } from '@angular/common';
+import { Camera } from './camera';
 import { captureFrame } from './frame';
 import { Component, Input, OnDestroy } from '@angular/core';
 import { Api, Detection, validFile, message, labels, waiting } from './api';
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [DatePipe, PercentPipe],
+  imports: [DatePipe, PercentPipe, Camera],
   templateUrl: './workspace.html',
 })
 export class Workspace implements OnDestroy {
@@ -15,6 +16,7 @@ export class Workspace implements OnDestroy {
   busy = false;
   error = '';
   item?: Detection;
+  cameraVisible = false;
   historyVisible = false;
   rows: Detection[] = [];
   page = 1;
@@ -167,6 +169,7 @@ export class Workspace implements OnDestroy {
     }
   }
   reset() {
+    this.cameraVisible = false;
     for (const shot of this.snapshots) URL.revokeObjectURL(shot.url);
     this.snapshots = [];
     this.originalError = '';
