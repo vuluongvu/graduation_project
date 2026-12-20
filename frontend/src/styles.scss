@@ -257,6 +257,17 @@ article div {
 button.link.red {
   color: #af2525;
 }
+.shots {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+}
+.shots button {
+  display: block;
+  width: 160px;
+  padding: 4px;
+}
+.shots img { height: 92px; }
 .comparison, .scores {
   display: grid;
   gap: 16px;

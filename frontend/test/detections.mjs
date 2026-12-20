@@ -1,6 +1,20 @@
+import { captureFrame } from '../src/frame.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Api, validFile, waiting } from '../src/api.ts';
+test('snapshot keeps the frame aspect ratio and encodes JPEG', async (t) => {
+  const canvas = {
+    getContext: () => ({drawImage() {}}),
+    toBlob: (done, type) => done(new Blob(['frame'], { type })),
+  };
+  globalThis.document = { createElement: () => canvas };
+  t.after(() => { delete globalThis.document; });
+  assert.throws(() => captureFrame({readyState: 0}));
+  const image = await captureFrame({videoWidth:1920,videoHeight:1080,readyState:2}, 960);
+  assert.equal(image.type, 'image/jpeg');
+  assert.equal(canvas.height, 540);
+  assert.equal(canvas.width, 960);
+});
 test('check type, extension and size', () => {
   for (const [name, type, ok] of [
     ['a.JPG', 'image/jpeg', true],

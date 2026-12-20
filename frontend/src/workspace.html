@@ -107,8 +107,21 @@
             }
             <figure>
               <figcaption>Kết quả nhận diện</figcaption>
-              <video controls playsinline [src]="result"></video>
+              <video #output controls playsinline [src]="result"></video>
             </figure>
+          </div>
+          <button (click)="snapshot(output)">Chụp khung hình</button>
+          <p>Chọn ảnh để tua lại. Hãy tải ảnh cần giữ trước khi rời trang kết quả.</p>
+          <div class="shots">
+            @for (shot of snapshots; track shot.url) {
+              <div>
+                <button (click)="output.pause(); output.currentTime = shot.time">
+                  <img [src]="shot.url" alt="Tua đến khung hình đã chụp" />
+                  {{ shot.time.toFixed(2) }} giây
+                </button>
+                <a [href]="shot.url" [download]="'detection-' + current.id + '-' + shot.time.toFixed(2) + 's.jpg'">Tải ảnh</a>
+              </div>
+            }
           </div>
         }
         <div class="row">

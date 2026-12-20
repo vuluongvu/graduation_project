@@ -1,4 +1,5 @@
 import { DatePipe, PercentPipe } from '@angular/common';
+import { captureFrame } from './frame';
 import { Component, Input, OnDestroy } from '@angular/core';
 import { Api, Detection, validFile, message, labels, waiting } from './api';
 @Component({
@@ -110,6 +111,19 @@ export class Workspace implements OnDestroy {
     }
   }
   result = '';
+  snapshots: { url: string; time: number }[] = [];
+  async snapshot(video: HTMLVideoElement) {
+    const signal = this.controller.signal;
+    video.pause();
+    const time = video.currentTime;
+    this.error = '';
+    try {
+      const blob = await captureFrame(video);
+      if (!signal.aborted) this.snapshots.push({ url: URL.createObjectURL(blob), time });
+    } catch {
+      if (!signal.aborted) this.error = 'Hãy phát video trước khi chụp khung hình.';
+    }
+  }
   filename = '';
   async loadResult() {
     const signal = this.controller.signal;
@@ -153,6 +167,8 @@ export class Workspace implements OnDestroy {
     }
   }
   reset() {
+    for (const shot of this.snapshots) URL.revokeObjectURL(shot.url);
+    this.snapshots = [];
     this.originalError = '';
     this.historyVisible = false;
     this.busy = false;
