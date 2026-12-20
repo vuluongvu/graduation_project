@@ -81,7 +81,9 @@ export class Api {
         401: 'Phiên đã hết hạn. Hãy đăng nhập lại.',
         403: 'Bạn không có quyền truy cập.',
         404: 'Không tìm thấy dữ liệu hoặc API chưa sẵn sàng.',
-        409: 'Tên đăng nhập hoặc email đã được sử dụng.',
+        409: path.startsWith('detections/')
+          ? 'Tác vụ chưa hoàn tất. Hãy kiểm tra lại trạng thái.'
+          : 'Tên đăng nhập hoặc email đã được sử dụng.',
         413: 'Tệp quá lớn.',
         429: 'Có quá nhiều yêu cầu. Vui lòng thử lại sau.',
       };

@@ -37,6 +37,11 @@ export class Workspace implements OnDestroy {
       if (!signal.aborted) this.busy = false;
     }
   }
+  async view(row: Detection) {
+    this.reset();
+    this.item = row;
+    await this.refresh();
+  }
   async remove(row: Detection) {
     if (
       this.busy ||
@@ -83,6 +88,7 @@ export class Workspace implements OnDestroy {
     try {
       const item = await this.api.upload(this.file);
       if (this.closed) return;
+      this.page = 1;
       if (item.mediaType !== 'IMAGE') this.clearPreview();
       this.open(item);
     } catch (e) {

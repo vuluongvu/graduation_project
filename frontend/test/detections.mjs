@@ -27,6 +27,10 @@ test('upload uses authenticated multipart field file', async (t) => {
   });
   assert.equal((await api.upload(file)).id, 3);
 });
+test('an active detection displays a job conflict rather than an account error', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, {status:409}));
+  await assert.rejects(new Api().remove(4, new AbortController().signal), /Tác vụ chưa hoàn tất/);
+});
 test('only pending and processing jobs need polling', () => {
   assert.deepEqual(
     ['PENDING', 'PROCESSING', 'FAILED', 'COMPLETED'].map(waiting),

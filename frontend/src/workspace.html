@@ -8,7 +8,10 @@
   <p role="alert">{{ error }}</p>
 }
 @if (historyVisible) {
-  <h1>Lịch sử cá nhân</h1>
+  <div class="row">
+    <h1>Lịch sử cá nhân</h1>
+    <button (click)="history(page)" [disabled]="busy">Làm mới</button>
+  </div>
   @if (busy) {
     <p role="status">Đang cập nhật…</p>
   }
@@ -20,12 +23,12 @@
       @for (row of rows; track row.id) {
         <article class="row">
           <div>
-            <button class="link" [disabled]="busy" (click)="reset(); open(row)">
+            <button class="link" [disabled]="busy" (click)="view(row)">
               {{ row.originalName }}
             </button>
             <div>
               {{ row.mediaType === 'IMAGE' ? 'Ảnh' : 'Video' }} ·
-              {{ labels[row.status] }} ·
+              <span class="status" [class.done]="row.status === 'COMPLETED'" [class.failed]="row.status === 'FAILED'">{{ labels[row.status] }}</span> ·
               {{ row.createdAt | date: 'dd/MM/yyyy HH:mm' }}
             </div>
           </div>
