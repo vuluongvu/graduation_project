@@ -8,7 +8,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Detection } from '../src/detections/entities/detection.entity.js';
+import {
+  Detection,
+  DetectionStatus,
+} from '../src/detections/entities/detection.entity.js';
 import { DetectionsWorker } from '../src/detections/detections.worker.js';
 import { FileStorageService } from '../src/detections/file-storage.service.js';
 import { JwtService } from '@nestjs/jwt';
@@ -46,7 +49,10 @@ describe('POST /api/v1/detections', () => {
     const { AppModule } = await import('../src/app.module.js');
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).overrideProvider(DetectionsWorker).useValue({}).compile();
+    })
+      .overrideProvider(DetectionsWorker)
+      .useValue({})
+      .compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(
@@ -140,26 +146,162 @@ describe('POST /api/v1/detections', () => {
     expect(await readdir(root)).toHaveLength(4);
   }, 30000);
 
+  it('paginates only the owner history without storage keys', async () => {
+    await post().attach('file', jpg, 'first.jpg').expect(201);
+    await post().attach('file', jpg, 'second.jpg').expect(201);
+    await post(other).attach('file', jpg, 'private.jpg').expect(201);
+    const history = (page: number) => request(app.getHttpServer()).get(url+'?limit=1&page='+page).auth(token, {type:'bearer'});
+    await request(app.getHttpServer()).get(url).expect(401);
+    await history(0).expect(400);
+    const first = (await history(1).expect(200)).body.data;
+    const second = (await history(2).expect(200)).body.data;
+    expect(first.total).toBe(await db.getRepository(Detection).countBy({userId:ids[0]}));
+    expect(first.items).toHaveLength(1);
+    expect(first.items[0].originalName).toBe('second.jpg');
+    expect(first.items[0]).not.toHaveProperty('inputKey');
+    expect(first.items[0].id).toBeGreaterThan(second.items[0].id);
+  });
+
   it('pairs PNG and JPEG keys, supports old inputs and retries', async () => {
     const storage = app.get(FileStorageService);
     const id = randomUUID();
     const inputKey = `input_${id}.png`;
     const outputKey = `output_${id}.jpg`;
     await writeFile(join(root, inputKey), png);
-    expect((await storage.openImage(inputKey)).size).toBe(png.length);
-    const result = await storage.saveResult(inputKey, jpg);
+    expect((await storage.openInput(inputKey)).size).toBe(png.length);
+    const result = await storage.saveResult(
+      inputKey,
+      new Response(new Uint8Array(jpg)).body!,
+    );
     expect(result.outputKey).toBe(outputKey);
-    expect(await storage.saveResult(inputKey, jpg)).toEqual(result);
+    expect(
+      await storage.saveResult(
+        inputKey,
+        new Response(new Uint8Array(jpg)).body!,
+      ),
+    ).toEqual(result);
     expect(await readFile(result.path)).toEqual(jpg);
     const legacy = `${randomUUID()}.jpeg`;
     await writeFile(join(root, legacy), jpg);
-    expect((await storage.openImage(legacy)).size).toBe(jpg.length);
-    expect((await storage.saveResult(legacy, jpg)).outputKey).toBe(
-      `output_${legacy.slice(0, -5)}.jpg`,
-    );
-    expect(() => storage.openImage('../' + legacy)).toThrow();
-    expect(() => storage.openImage(outputKey)).toThrow();
+    expect((await storage.openInput(legacy)).size).toBe(jpg.length);
+    expect(
+      (
+        await storage.saveResult(
+          legacy,
+          new Response(new Uint8Array(jpg)).body!,
+        )
+      ).outputKey,
+    ).toBe(`output_${legacy.slice(0, -5)}.jpg`);
+    expect(() => storage.openInput('../' + legacy)).toThrow();
+    expect(() => storage.openInput(outputKey)).toThrow();
   }, 30000);
+
+  it.each(['video', 'image'])(
+    'only the owner can read a %s result',
+    async (kind) => {
+      const video = kind === 'video';
+      const bytes = video ? mp4 : jpg;
+      const mime = video ? 'video/mp4' : 'image/jpeg';
+      const res = await post()
+        .attach('file', bytes, video ? 'a.mp4' : 'a.jpg')
+        .expect(201);
+      const id = res.body.data.id;
+      const path = url + '/' + id;
+      const get = (suffix: string, jwt: string) =>
+        request(app.getHttpServer())
+          .get(path + suffix)
+          .auth(jwt, { type: 'bearer' });
+      await request(app.getHttpServer()).get(path).expect(401);
+      await get('', other).expect(404);
+      await get('/original', other).expect(404);
+      await get('/original', token).expect(200).expect('Content-Type', mime);
+      await get('/download', token).expect(409);
+      const detail = (await get('', token).expect(200)).body.data;
+      expect(detail.status).toBe('PENDING');
+      for (const key of ['userId', 'inputKey', 'outputKey'])
+        expect(detail).not.toHaveProperty(key);
+      const repo = db.getRepository(Detection);
+      const row = await repo.findOneByOrFail({ id });
+      const storage = app.get(FileStorageService);
+      const output = await storage.saveResult(
+        row.inputKey,
+        new Response(new Uint8Array(bytes)).body!,
+      );
+      await repo.update(
+        { id },
+        { status: DetectionStatus.COMPLETED, outputKey: output.outputKey },
+      );
+      await get('/download', other).expect(404);
+      const result = await get('/download', token)
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200)
+        .expect('Content-Type', mime);
+      expect(result.body).toEqual(bytes);
+      await storage.remove(output.path);
+      await get('/download', token).expect(404);
+    },
+    30000,
+  );
+
+  it('deletes only finished jobs owned by the caller and cleans both files', async () => {
+    const id = (await post().attach('file', jpg, 'delete.jpg').expect(201)).body.data.id;
+    const del = (jwt: string) => request(app.getHttpServer()).delete(url + '/' + id).auth(jwt, {type: 'bearer'});
+    const repo = db.getRepository(Detection);
+    const row = await repo.findOneByOrFail({id});
+    await del(token).expect(409);
+    await repo.update({id}, {status: DetectionStatus.PROCESSING});
+    await del(token).expect(409);
+    const output = await app.get(FileStorageService).saveResult(row.inputKey, new Response(new Uint8Array(jpg)).body!);
+    await repo.update({id}, {status: DetectionStatus.COMPLETED, outputKey: output.outputKey});
+    await del(other).expect(404);
+    expect(await readFile(output.path)).toEqual(jpg);
+    await del(token).expect(204);
+    await del(token).expect(404);
+    expect(await readdir(root)).not.toContain(row.inputKey);
+    expect(await readdir(root)).not.toContain(output.outputKey);
+  },30000);
+
+  it('removes partial video output on stream failure', async () => {
+    const storage = app.get(FileStorageService);
+    const before = await readdir(root);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(mp4));
+      },
+      pull(controller) {
+        controller.error(new Error('broken stream'));
+      },
+    });
+    await expect(
+      storage.saveResult(`input_${randomUUID()}.mp4`, body),
+    ).rejects.toThrow();
+    expect(await readdir(root)).toEqual(before);
+  });
+
+  it('authorizes camera frames and leaves no history or upload files', async () => {
+    const before = await readdir(root);
+    const repo = db.getRepository(Detection);
+    const count = await repo.count();
+    const frame = () => request(app.getHttpServer()).post('/api/v1/camera/frame');
+    await frame().attach('file', jpg, 'a.jpg').expect(401);
+    await frame().auth(token,{type:'bearer'}).attach('file',png,'a.jpg').expect(400);
+    const ai = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(new Uint8Array(jpg), {headers:{'content-type':'image/jpeg'}}),
+    );
+    try {
+      const res = await frame().auth(token,{type:'bearer'}).attach('file',jpg,'a.jpg').expect(200);
+      expect(res.body).toEqual(jpg);
+      expect(await repo.count()).toBe(count);
+      expect(await readdir(root)).toEqual(before);
+    } finally {
+      ai.mockRestore();
+    }
+  });
 
   it('rejects invalid requests and cleans up on foreign key failure', async () => {
     const before = await readdir(root);

@@ -1,10 +1,12 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, PercentPipe } from '@angular/common';
+import { Camera } from './camera';
+import { captureFrame } from './frame';
 import { Component, Input, OnDestroy } from '@angular/core';
 import { Api, Detection, validFile, message, labels, waiting } from './api';
 @Component({
   selector: 'app-workspace',
   standalone: true,
-  imports: [DatePipe],
+  imports: [DatePipe, PercentPipe, Camera],
   templateUrl: './workspace.html',
 })
 export class Workspace implements OnDestroy {
@@ -14,6 +16,7 @@ export class Workspace implements OnDestroy {
   busy = false;
   error = '';
   item?: Detection;
+  cameraVisible = false;
   historyVisible = false;
   rows: Detection[] = [];
   page = 1;
@@ -36,6 +39,11 @@ export class Workspace implements OnDestroy {
     } finally {
       if (!signal.aborted) this.busy = false;
     }
+  }
+  async view(row: Detection) {
+    this.reset();
+    this.item = row;
+    await this.refresh();
   }
   async remove(row: Detection) {
     if (
@@ -83,7 +91,8 @@ export class Workspace implements OnDestroy {
     try {
       const item = await this.api.upload(this.file);
       if (this.closed) return;
-      this.clearPreview();
+      this.page = 1;
+      this.file = undefined;
       this.open(item);
     } catch (e) {
       this.error = message(e);
@@ -91,7 +100,32 @@ export class Workspace implements OnDestroy {
       this.busy = false;
     }
   }
+  originalError = '';
+  async loadOriginal() {
+    if (!this.item || this.preview) return;
+    const signal = this.controller.signal;
+    this.originalError = '';
+    try {
+      const blob = await this.api.download(this.item, signal, 'original');
+      if (!signal.aborted) this.preview = URL.createObjectURL(blob);
+    } catch (e) {
+      if (!signal.aborted) this.originalError = message(e);
+    }
+  }
   result = '';
+  snapshots: { url: string; time: number }[] = [];
+  async snapshot(video: HTMLVideoElement) {
+    const signal = this.controller.signal;
+    video.pause();
+    const time = video.currentTime;
+    this.error = '';
+    try {
+      const blob = await captureFrame(video);
+      if (!signal.aborted) this.snapshots.push({ url: URL.createObjectURL(blob), time });
+    } catch {
+      if (!signal.aborted) this.error = 'Hãy phát video trước khi chụp khung hình.';
+    }
+  }
   filename = '';
   async loadResult() {
     const signal = this.controller.signal;
@@ -116,7 +150,10 @@ export class Workspace implements OnDestroy {
   private controller = new AbortController();
   open(item: Detection) {
     this.item = item;
-    if (item.status === 'COMPLETED') void this.loadResult();
+    if (item.status === 'COMPLETED') {
+      void this.loadOriginal();
+      void this.loadResult();
+    }
     if (waiting(item.status))
       this.timer = window.setTimeout(() => this.refresh(), 5000);
   }
@@ -132,6 +169,10 @@ export class Workspace implements OnDestroy {
     }
   }
   reset() {
+    this.cameraVisible = false;
+    for (const shot of this.snapshots) URL.revokeObjectURL(shot.url);
+    this.snapshots = [];
+    this.originalError = '';
     this.historyVisible = false;
     this.busy = false;
     if (this.result) URL.revokeObjectURL(this.result);

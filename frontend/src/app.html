@@ -2,8 +2,10 @@
   <div class="wrap">
     <strong>Traffic Lens</strong>
     @if (username && api.token) {
-      <span>{{ username }}</span
-      ><button (click)="logout()">Đăng xuất</button>
+      <div class="account-actions">
+        <span>{{ username }}</span>
+        <button (click)="logout()">Đăng xuất</button>
+      </div>
     } @else {
       <button (click)="toggle()" [disabled]="busy">
         {{ register ? 'Đăng nhập' : 'Đăng ký' }}

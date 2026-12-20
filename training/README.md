@@ -20,7 +20,7 @@ Trong `training/dataset/`, cả `images/` và `labels/` đều cần ba thư m�
 
 ## Chạy trên máy
 
-Chạy `training/setup.cmd` một lần nếu chưa có môi trường Python. Model mặc định nằm tại `training/runs/helmet_v10_3class_11s/weights/best.pt`. Dùng `--weights` để chọn model khác.
+Chạy `training/setup.cmd` một lần nếu chưa có môi trường Python. Model mặc định nằm tại `training/runs/helmet_v11_3class_11s/weights/best.pt`. Dùng `--weights` để chọn model khác.
 
 ```powershell
 .\training\.venv\Scripts\python.exe training/predict.py --source training/dataset/images/test/ev_Image_00003.jpg --device cpu

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DATASET = ROOT / "dataset"
-DEFAULT_WEIGHTS = ROOT / "runs" / "helmet_v10_3class_11s" / "weights" / "best.pt"
+DEFAULT_WEIGHTS = ROOT / "runs" / "helmet_v11_3class_11s" / "weights" / "best.pt"
 
 
 def select_eval_batch(device: str) -> tuple[int, str]:

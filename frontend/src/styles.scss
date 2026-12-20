@@ -32,6 +32,16 @@ header .wrap {
   min-height: 84px;
   padding-block: 14px;
 }
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  min-width: 0;
+}
+.account-actions button {
+  white-space: nowrap;
+}
 strong {
   font-size: 34px;
   letter-spacing: -1.7px;
@@ -232,9 +242,55 @@ article {
   border-bottom: 1px solid #d6deed;
   padding-bottom: 12px;
 }
+.status {
+  display: inline-block;
+  padding: 2px 8px;
+  background: #fff3ce;
+  color: #755211;
+  border-radius: 5px;
+}
+.status.done { color: #146442; background: #dcf5e9; }
+.status.failed { color: #932121; background: #ffe7e7; }
 article div {
   min-width: 0;
 }
 button.link.red {
   color: #af2525;
+}
+.shots {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+}
+.shots button {
+  display: block;
+  width: 160px;
+  padding: 4px;
+}
+.shots img { height: 92px; }
+.comparison, .scores {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.comparison figure {
+  margin: 0 0 16px;
+}
+.comparison figcaption {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.scores {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.scores div {
+  background: #eff4fb;
+  padding: 14px;
+  color: #38506f;
+}
+.scores dd {
+  margin: 6px 0 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: #192a42;
 }

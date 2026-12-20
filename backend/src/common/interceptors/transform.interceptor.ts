@@ -2,6 +2,7 @@ import {
   CallHandler,
   ExecutionContext,
   Injectable,
+  StreamableFile,
   NestInterceptor,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
@@ -10,12 +11,12 @@ import { ApiResponse } from '../interfaces/response.interface.js';
 @Injectable()
 export class TransformInterceptor<T> implements NestInterceptor<
   T,
-  ApiResponse<T>
+  ApiResponse<T> | StreamableFile
 > {
   intercept(
     context: ExecutionContext,
     next: CallHandler,
-  ): Observable<ApiResponse<T>> {
+  ): Observable<ApiResponse<T> | StreamableFile> {
     // 1, lấy response object của Express để đọc mã HTTP status code (200, 201...)
     const response = context.switchToHttp().getResponse();
     const statusCode = response.statusCode;
@@ -24,6 +25,7 @@ export class TransformInterceptor<T> implements NestInterceptor<
     // Dùng toán tử .pipe(map(...)) của RxJS để biến đổi dữ liệu trả về từ Controller
     return next.handle().pipe(
       map((data) => {
+        if (data instanceof StreamableFile) return data;
         // xử lý linh hoạt: Nếu controller có truyền custom message thì dùng, không thì mặc định là 'Success'
 
         const message = data?.message || 'Success';

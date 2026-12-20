@@ -12,6 +12,22 @@ export interface Detection {
   mediaType: 'IMAGE' | 'VIDEO';
   status: 'PENDING' | 'PROCESSING' | 'FAILED' | 'COMPLETED';
   createdAt?: string;
+  errorMessage?: string | null;
+  processingTimeMs?: number | null;
+  totalFrames?: number | null;
+  processingFps?: number | null;
+  inferenceTimeMs?: number | null;
+  stats?: {
+    model: string;
+    count: number;
+    confidence: number | null;
+    validation?: {
+      precision: number;
+      recall: number;
+      mAP50: number;
+      'mAP50-95': number;
+    };
+  } | null;
 }
 export function validFile(file: File) {
   const extension = file.name.split('.').pop()?.toLowerCase();
@@ -50,6 +66,15 @@ export class Api {
   detail(id: number, signal: AbortSignal) {
     return this.request<Detection>('detections/' + id, { signal });
   }
+  async camera(frame: Blob, signal: AbortSignal) {
+    const body = new FormData();
+    body.set('file', frame, 'frame.jpg');
+    const response = await this.response('camera/frame', {method: 'POST', body, signal});
+    const image = await response.blob();
+    if (image.type !== 'image/jpeg' || !image.size)
+      throw new ApiError(502, 'Không đọc được kết quả camera.');
+    return image;
+  }
   upload(file: File) {
     const body = new FormData();
     body.set('file', file);
@@ -68,7 +93,9 @@ export class Api {
         401: 'Phiên đã hết hạn. Hãy đăng nhập lại.',
         403: 'Bạn không có quyền truy cập.',
         404: 'Không tìm thấy dữ liệu hoặc API chưa sẵn sàng.',
-        409: 'Tên đăng nhập hoặc email đã được sử dụng.',
+        409: path.startsWith('detections/')
+          ? 'Tác vụ chưa hoàn tất. Hãy kiểm tra lại trạng thái.'
+          : 'Tên đăng nhập hoặc email đã được sử dụng.',
         413: 'Tệp quá lớn.',
         429: 'Có quá nhiều yêu cầu. Vui lòng thử lại sau.',
       };
@@ -79,9 +106,9 @@ export class Api {
     }
     return response;
   }
-  async download(item: Detection, signal: AbortSignal) {
+  async download(item: Detection, signal: AbortSignal, source: 'original' | 'download' = 'download') {
     const response = await this.response(
-      'detections/' + item.id + '/download',
+      'detections/' + item.id + '/' + source,
       { signal },
     );
     const blob = await response.blob();
