@@ -71,12 +71,9 @@
         <progress aria-label="Chờ kết quả"></progress>
         <p>Trạng thái tự cập nhật sau mỗi 5 giây.</p>
       }
-      @if (current.mediaType === 'VIDEO') {
-        <p>Máy chủ chưa hỗ trợ xử lý video.</p>
-      }
     } @else if (current.status === 'FAILED') {
       <p>
-        Không xử lý được tệp. Hãy kiểm tra định dạng và thử lại với tệp khác.
+        {{ current.errorMessage || 'Không xử lý được tệp. Hãy kiểm tra định dạng và thử lại.' }}
       </p>
     }
     @if (current.status === 'COMPLETED') {
@@ -120,7 +117,7 @@
       /></label>
       <p>JPG, PNG hoặc MP4 · Mỗi lần một tệp.</p>
       @if (file?.type === 'video/mp4') {
-        <p>Máy chủ hiện chỉ xử lý ảnh. Video tải lên sẽ ở trạng thái chờ.</p>
+        <p>Video kết quả dùng định dạng MP4 H.264 và không có âm thanh.</p>
       }
       <button (click)="upload()" [disabled]="!file || busy">
         {{ busy ? 'Đang tải lên…' : 'Bắt đầu phân tích' }}

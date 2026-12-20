@@ -1,5 +1,9 @@
 import {
   Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Header,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -13,6 +17,25 @@ import type { DiskUpload } from './file-storage.service.js';
 @Controller('detections')
 export class DetectionsController {
   constructor(private readonly detections: DetectionsService) {}
+
+  @Get(':id')
+  @Auth()
+  detail(
+    @CurrentUser('userId') userId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.detections.detail(userId, id);
+  }
+
+  @Get(':id/download')
+  @Auth()
+  @Header('Cache-Control', 'private, no-store')
+  download(
+    @CurrentUser('userId') userId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.detections.download(userId, id);
+  }
 
   @Post()
   @Auth()

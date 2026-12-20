@@ -1,10 +1,16 @@
 from contextlib import asynccontextmanager
 from threading import Lock
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from time import perf_counter
 
 import cv2
 import numpy as np
 import torch
-from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 # Giữ hàm gốc trước khi Ultralytics thay Image.open để tự cài HEIF khi gặp file lỗi.
 from PIL.Image import open as open_image
@@ -12,6 +18,8 @@ from PIL.Image import open as open_image
 from training.predict import DEFAULT_WEIGHTS, HelmetDetector, annotate_frame
 
 MAX_BYTES = 10 * 1024**2
+MAX_VIDEO_BYTES = 100 * 1024**2
+VIDEO_TIMEOUT_SECONDS = 270
 MAX_PIXELS = 20_000_000
 model_lock = Lock()
 
@@ -59,3 +67,82 @@ def predict_image(request: Request, file: UploadFile) -> Response:
         if not ok:
             raise HTTPException(500, "Không mã hóa được ảnh kết quả")
         return Response(jpeg.tobytes(), media_type="image/jpeg")
+
+
+def video_directory():
+    # Giữ thư mục tạm đến khi FastAPI gửi xong video.
+    with TemporaryDirectory() as directory:
+        yield Path(directory)
+
+
+def process_video(source: Path, output: Path, device: str):
+    cap = cv2.VideoCapture(str(source), cv2.CAP_FFMPEG)
+    try:
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        if not cap.isOpened() or not 0 < fps <= 1000 or min(width, height) <= 0:
+            raise HTTPException(400, "Invalid MP4 video")
+        if width * height > MAX_PIXELS:
+            raise HTTPException(413, "Video resolution too large")
+
+        stride = max(1, round(fps / 10))
+        # Không dùng lại tracker và callback YOLO giữa các video.
+        detector = HelmetDetector(device=device)
+        command = [
+            "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "rawvideo",
+            "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", str(fps / stride),
+            "-i", "pipe:0", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", str(output),
+        ]
+        frames = processed = 0
+        inference = 0.0
+        start = perf_counter()
+        with subprocess.Popen(command, stdin=subprocess.PIPE) as encoder:
+            while cap.grab():
+                if perf_counter() - start > VIDEO_TIMEOUT_SECONDS:
+                    raise HTTPException(504, "Video processing timed out")
+                frames += 1
+                if (frames - 1) % stride:
+                    continue
+                ok, frame = cap.retrieve()
+                if not ok or frame.shape[:2] != (height, width):
+                    raise HTTPException(400, "Cannot decode frame")
+                t = perf_counter()
+                heads, bikes = detector.predict_frame(frame, track=True)
+                inference += perf_counter() - t
+                result = annotate_frame(frame, heads, bikes, draw_bwrs=False)
+                encoder.stdin.write(result.tobytes())
+                processed += 1
+        if not processed or frames < cap.get(cv2.CAP_PROP_FRAME_COUNT) - 1:
+            raise HTTPException(400, "Empty or incomplete video")
+        if encoder.returncode:
+            raise HTTPException(500, "Cannot encode video")
+        return {
+            "X-Total-Frames": str(processed),
+            "X-Inference-Time-Ms": str(round(inference * 1000)),
+            "X-Processing-Fps": str(processed / (perf_counter() - start)),
+        }
+    finally:
+        cap.release()
+
+
+@app.post("/predict/video")
+def predict_video(request: Request, file: UploadFile, directory: Path = Depends(video_directory)):
+    if file.size and file.size > MAX_VIDEO_BYTES:
+        raise HTTPException(413, "Video exceeds 100 MiB")
+    header = file.file.read(12)
+    if file.content_type != "video/mp4" or header[4:8] != b"ftyp" or header[8:12] not in (
+        b"isom", b"iso2", b"iso3", b"iso4", b"iso5", b"iso6", b"iso7", b"iso8",
+        b"iso9", b"mp41", b"mp42", b"avc1", b"M4V ", b"MSNV", b"dash",
+    ):
+        raise HTTPException(415, "Expected MP4")
+    source = directory / "input.mp4"
+    output = directory / "output.mp4"
+    with source.open("wb") as stream:
+        stream.write(header)
+        shutil.copyfileobj(file.file, stream)
+    with model_lock:
+        headers = process_video(source, output, request.app.state.detector.device)
+    return FileResponse(output, media_type="video/mp4", headers=headers)

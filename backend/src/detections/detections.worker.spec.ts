@@ -6,8 +6,8 @@ import type { Detection } from './entities/detection.entity.js';
 import type { FileStorageService } from './file-storage.service.js';
 
 describe('DetectionsWorker', () => {
-  const job = { id: 7, inputKey: 'input_abc.png' };
-  const pending = { mediaType: 'IMAGE', status: 'PENDING' };
+  const job = { id: 7, mediaType: 'IMAGE', inputKey: 'input_abc.png' };
+  const pending = { status: 'PENDING' };
   const processing = { id: job.id, status: 'PROCESSING' };
 
   function setup() {
@@ -16,7 +16,7 @@ describe('DetectionsWorker', () => {
       update: vi.fn().mockResolvedValue({ affected: 1 }),
     };
     const storage = {
-      openImage: vi.fn().mockResolvedValue(new Blob(['png'])),
+      openInput: vi.fn().mockResolvedValue(new Blob(['png'])),
       saveResult: vi
         .fn()
         .mockResolvedValue({ outputKey: 'out.jpg', path: '/out.jpg' }),
@@ -61,7 +61,7 @@ describe('DetectionsWorker', () => {
     expect(options.body.get('file').name).toBe(job.inputKey);
     expect(storage.saveResult).toHaveBeenCalledWith(
       job.inputKey,
-      Buffer.from('jpeg'),
+      expect.any(ReadableStream),
     );
     expect(repository.update).toHaveBeenLastCalledWith(
       processing,
@@ -74,6 +74,82 @@ describe('DetectionsWorker', () => {
     );
   });
 
+  it('streams video and stores frame metrics', async () => {
+    const { worker, repository, storage, fetchImage } = setup();
+    repository.findOne.mockResolvedValue({
+      ...job,
+      mediaType: 'VIDEO',
+      inputKey: 'clip.mp4',
+    });
+    fetchImage.mockResolvedValue(
+      new Response('mp4', {
+        headers: {
+          'content-type': 'video/mp4',
+          'x-total-frames': '3',
+          'x-processing-fps': '7.5',
+          'x-inference-time-ms': '318',
+        },
+      }),
+    );
+    storage.saveResult.mockResolvedValue({
+      outputKey: 'out.mp4',
+      path: '/out.mp4',
+    });
+    await worker.processNext();
+    expect(fetchImage.mock.calls[0][0].pathname).toBe('/predict/video');
+    expect(storage.saveResult).toHaveBeenCalledWith(
+      'clip.mp4',
+      expect.any(ReadableStream),
+    );
+    expect(repository.update).toHaveBeenLastCalledWith(
+      processing,
+      expect.objectContaining({
+        status: 'COMPLETED',
+        outputKey: 'out.mp4',
+        totalFrames: 3,
+        processingFps: 7.5,
+        inferenceTimeMs: 318,
+      }),
+    );
+  });
+
+  it('rejects incomplete video headers', async () => {
+    const { worker, repository, storage, fetchImage } = setup();
+    repository.findOne.mockResolvedValue({
+      ...job,
+      mediaType: 'VIDEO',
+      inputKey: 'clip.mp4',
+    });
+    fetchImage.mockResolvedValue(
+      new Response('mp4', { headers: { 'content-type': 'video/mp4' } }),
+    );
+    await worker.processNext();
+    expect(storage.saveResult).not.toHaveBeenCalled();
+    expect(repository.update).toHaveBeenLastCalledWith(
+      processing,
+      expect.objectContaining({ status: 'FAILED' }),
+    );
+  });
+
+  it('reports AI video timeout and keeps the original', async () => {
+    const { worker, repository, storage, fetchImage } = setup();
+    repository.findOne.mockResolvedValue({
+      ...job,
+      mediaType: 'VIDEO',
+      inputKey: 'clip.mp4',
+    });
+    fetchImage.mockResolvedValue(new Response(null, { status: 504 }));
+    await worker.processNext();
+    expect(repository.update).toHaveBeenLastCalledWith(
+      processing,
+      expect.objectContaining({
+        status: 'FAILED',
+        errorMessage: 'AI xử lý video quá thời gian cho phép',
+      }),
+    );
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
   it('skips a job already claimed by another worker', async () => {
     const { worker, repository, fetchImage } = setup();
     repository.update.mockResolvedValueOnce({ affected: 0 });
@@ -81,13 +157,13 @@ describe('DetectionsWorker', () => {
     expect(fetchImage).not.toHaveBeenCalled();
   });
 
-  it('recovers only interrupted images and stops polling on shutdown', async () => {
+  it('recovers interrupted images and videos and stops polling on shutdown', async () => {
     const { worker, repository } = setup();
     repository.findOne.mockResolvedValue(null);
     await worker.onApplicationBootstrap();
     await worker.onModuleDestroy();
     expect(repository.update).toHaveBeenCalledExactlyOnceWith(
-      { mediaType: 'IMAGE', status: 'PROCESSING' },
+      { status: 'PROCESSING' },
       { status: 'PENDING' },
     );
   });
@@ -97,7 +173,7 @@ describe('DetectionsWorker', () => {
     async (reason) => {
       const { worker, repository, storage, fetchImage } = setup();
       if (reason === 'missing')
-        storage.openImage.mockRejectedValue(new Error('private path'));
+        storage.openInput.mockRejectedValue(new Error('private path'));
       if (reason === 'timeout')
         fetchImage.mockRejectedValue(new DOMException('', 'TimeoutError'));
       if (reason === 'offline')

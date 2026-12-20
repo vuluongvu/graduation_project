@@ -12,6 +12,7 @@ export interface Detection {
   mediaType: 'IMAGE' | 'VIDEO';
   status: 'PENDING' | 'PROCESSING' | 'FAILED' | 'COMPLETED';
   createdAt?: string;
+  errorMessage?: string | null;
 }
 export function validFile(file: File) {
   const extension = file.name.split('.').pop()?.toLowerCase();

@@ -1,4 +1,4 @@
-# Nhận diện mũ bảo hiểm trên một ảnh
+# Nhận diện mũ bảo hiểm trên ảnh và video
 
 Chạy các lệnh PowerShell từ thư mục gốc của repo. Chọn một trong hai cách
 khởi động dưới đây. Cả hai đều cần trọng số tại
@@ -31,19 +31,22 @@ docker compose -f backend/compose.yaml up -d --build
 
 NestJS gọi `http://ai:8000` trong Docker. Khi chạy NestJS trực tiếp trên máy,
 `AI_SERVICE_URL` mặc định là `http://127.0.0.1:8000`. Chỉ chạy một backend
-cho mỗi database vì lúc khởi động worker nhận lại mọi ảnh đang PROCESSING.
-Worker tự xử lý cả ảnh PENDING đã có từ trước. Video vẫn chờ.
+cho mỗi database vì lúc khởi động worker nhận lại các tác vụ PROCESSING.
+Worker cũng nhận ảnh và video PENDING đã có từ trước, theo thứ tự tạo.
 
-Sau khi upload ảnh qua NestJS, kiểm tra bản ghi bằng câu truy vấn sau.
+Gửi `POST /api/v1/detections` tới NestJS ở cổng 3001 với Bearer JWT và
+multipart `file`. Dùng cùng JWT để gọi `GET /api/v1/detections/:id`.
+Khi trạng thái là COMPLETED, `GET /api/v1/detections/:id/download` trả
+JPEG hoặc MP4. Kết quả chưa sẵn sàng trả 409, sai chủ sở hữu trả 404.
 
 ```sql
-SELECT id, status, outputKey, processingTimeMs, errorMessage
+SELECT id, status, outputKey, processingTimeMs, totalFrames, processingFps, errorMessage
 FROM detections ORDER BY id DESC LIMIT 5;
 ```
 
-COMPLETED nghĩa là NestJS đã lưu và kiểm tra ảnh JPEG trong STORAGE_ROOT.
-Nếu AI không phản hồi trong 60 giây, worker đánh dấu FAILED và giữ ảnh gốc.
-Ảnh FAILED không tự chạy lại.
+NestJS ghi kết quả vào file tạm, kiểm tra định dạng và giải mã khung hình đầu
+trước khi đổi tên. Worker chờ tối đa 60 giây cho ảnh và 290 giây cho video.
+Khi lỗi, worker giữ bản gốc và đánh dấu FAILED. Tác vụ FAILED không tự chạy lại.
 
 ```powershell
 # Kiểm tra GPU và chạy test khi container đang hoạt động
@@ -57,7 +60,8 @@ docker compose -f ai-service/compose.yaml down
 ## Chạy bằng Python trên máy
 
 Dùng môi trường Python của phần training để tận dụng PyTorch đã cài.
-Nếu chưa có môi trường, xem `training/README.md`.
+Nếu chưa có môi trường, xem `training/README.md`. Video cần FFmpeg có
+`libx264` trong PATH. Test còn dùng FFprobe. Image Docker đã có cả hai.
 
 ```powershell
 .\training\.venv\Scripts\python.exe -m pip install -r ai-service/requirements.txt
@@ -73,7 +77,22 @@ Thay `anh.jpg` bằng đường dẫn ảnh của bạn và chọn tên đầu r
 curl.exe --fail-with-body -F "file=@anh.jpg" http://127.0.0.1:8000/predict/image --output ket-qua.jpg
 ```
 
-## Cách xử lý
+## Thử gửi video trực tiếp
+
+```powershell
+curl.exe --fail -F "file=@clip.mp4;type=video/mp4" http://127.0.0.1:8000/predict/video --output ket-qua.mp4
+```
+
+Nhận một MP4 đến 100 MiB và 20 triệu điểm ảnh mỗi khung hình. Mỗi video
+dùng tracker ByteTrack riêng. Lấy mẫu theo bước `max(1, round(fps / 10))`
+giống script huấn luyện. FFmpeg xuất H.264 không âm thanh. API kiểm tra
+mốc 270 giây trong vòng lặp xử lý và trả 504 khi vượt thời gian.
+
+Ba header `X-Total-Frames`, `X-Inference-Time-Ms` và `X-Processing-Fps`
+cho biết số khung đã xử lý, tổng thời gian gọi predict_frame và tốc độ
+xử lý thực tế. Tốc độ này khác tốc độ phát của video.
+
+## Cách xử lý ảnh
 
 1. Khi khởi động, FastAPI nạp `HelmetDetector` một lần. Dùng GPU số 0 nếu có CUDA, nếu không thì dùng CPU.
 2. `POST /predict/image` nhận trường `file` dạng multipart. Pillow đọc nội dung ảnh và xoay theo thông tin EXIF. OpenCV dùng thứ tự màu BGR nên cần đổi từ RGB sang BGR.

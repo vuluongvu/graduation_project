@@ -2,27 +2,30 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
+  StreamableFile,
   PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { openAsBlob } from 'node:fs';
-import { open, rename, unlink, writeFile } from 'node:fs/promises';
+import { createWriteStream, openAsBlob } from 'node:fs';
+import { open, rename, unlink } from 'node:fs/promises';
 import { dirname, extname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { MediaType } from './entities/detection.entity.js';
 
 const run = promisify(execFile);
 
 // Ảnh cũ chỉ có UUID, ảnh mới có thêm tiền tố input_.
-function imageId(inputKey: string) {
+function mediaId(inputKey: string) {
   const match =
-    /^(?:input_)?([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.(?:jpe?g|png)$/.exec(
+    /^(?:input_)?([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.(?:jpe?g|png|mp4)$/.exec(
       inputKey,
     );
-  if (!match) throw new Error('Invalid image key');
+  if (!match) throw new Error('Invalid media key');
   return match[1];
 }
 
@@ -46,26 +49,54 @@ export class FileStorageService {
 
   constructor(private readonly config: ConfigService) {}
 
-  openImage(inputKey: string) {
-    imageId(inputKey);
+  openInput(inputKey: string) {
+    mediaId(inputKey);
     const path = join(this.config.getOrThrow<string>('STORAGE_ROOT'), inputKey);
     return openAsBlob(path, {
-      type: inputKey.endsWith('.png') ? 'image/png' : 'image/jpeg',
+      type: inputKey.endsWith('.mp4')
+        ? 'video/mp4'
+        : inputKey.endsWith('.png')
+          ? 'image/png'
+          : 'image/jpeg',
     });
   }
 
-  async saveResult(inputKey: string, jpeg: Buffer) {
-    const outputKey = `output_${imageId(inputKey)}.jpg`;
+  async openResult(inputKey: string, outputKey: string) {
+    if (outputKey !== this.resultKey(inputKey)) throw new NotFoundException();
     const path = join(
       this.config.getOrThrow<string>('STORAGE_ROOT'),
       outputKey,
     );
-    // Khi xử lý lại, chỉ thay kết quả của cùng UUID sau khi kiểm tra ảnh mới.
+    const handle = await open(path, 'r').catch((error) => {
+      if (error.code === 'ENOENT') throw new NotFoundException();
+      throw error;
+    });
+    return new StreamableFile(handle.createReadStream(), {
+      type: outputKey.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
+      disposition: `attachment; filename="${outputKey}"`,
+    });
+  }
+
+  private resultKey(inputKey: string) {
+    return `output_${mediaId(inputKey)}${inputKey.endsWith('.mp4') ? '.mp4' : '.jpg'}`;
+  }
+
+  async saveResult(inputKey: string, body: NonNullable<Response['body']>) {
+    const outputKey = this.resultKey(inputKey);
+    const path = join(
+      this.config.getOrThrow<string>('STORAGE_ROOT'),
+      outputKey,
+    );
+    // Khi xử lý lại, chỉ thay kết quả của cùng UUID sau khi kiểm tra file mới.
     const tempPath = path + '.tmp';
     try {
-      await writeFile(tempPath, jpeg);
-      // Dùng lại FFmpeg để phát hiện phản hồi JPEG bị hỏng.
-      const input = this.ffmpegInput('.jpg', 'image/jpeg', jpeg);
+      await pipeline(body, createWriteStream(tempPath));
+      const ext = extname(outputKey);
+      const input = this.ffmpegInput(
+        ext,
+        ext === '.mp4' ? 'video/mp4' : 'image/jpeg',
+        await this.readHeader(tempPath),
+      );
       await this.decodeFirstFrame(tempPath, input);
       await rename(tempPath, path);
       return { outputKey, path };

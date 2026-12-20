@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "start": "ng serve",
+    "start:docker": "ng serve --proxy-config proxy.docker.json",
     "build": "ng build",
     "test": "node --test test/*.mjs"
   },

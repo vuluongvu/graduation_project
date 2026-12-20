@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   Injectable,
+  NotFoundException,
+  ConflictException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -17,6 +19,46 @@ export class DetectionsService {
     private readonly storage: FileStorageService,
   ) {}
 
+  private checkUser(userId: number) {
+    if (!Number.isSafeInteger(userId) || userId < 1)
+      throw new UnauthorizedException();
+  }
+
+  async detail(userId: number, id: number) {
+    this.checkUser(userId);
+    const row = await this.repository.findOne({
+      where: { userId, id },
+      select: {
+        id: true,
+        originalName: true,
+        fileSize: true,
+        mediaType: true,
+        status: true,
+        createdAt: true,
+        completedAt: true,
+        errorMessage: true,
+        totalFrames: true,
+        processingFps: true,
+        inferenceTimeMs: true,
+        processingTimeMs: true,
+      },
+    });
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
+  async download(userId: number, id: number) {
+    this.checkUser(userId);
+    const row = await this.repository.findOne({
+      where: { userId, id },
+      select: { inputKey: true, outputKey: true, status: true },
+    });
+    if (!row) throw new NotFoundException();
+    if (row.status !== DetectionStatus.COMPLETED || !row.outputKey)
+      throw new ConflictException('Result not available');
+    return this.storage.openResult(row.inputKey, row.outputKey);
+  }
+
   async create(
     userId: number,
     file?: DiskUpload,
@@ -25,9 +67,7 @@ export class DetectionsService {
     // MySQL không thể hoàn tác thao tác đổi tên file. Luôn giữ đường dẫn hiện tại để dọn khi lỗi.
     let cleanupPath = file.path;
     try {
-      if (!Number.isSafeInteger(userId) || userId < 1) {
-        throw new UnauthorizedException();
-      }
+      this.checkUser(userId);
 
       const stored = await this.storage.validateAndStore(file);
       cleanupPath = stored.path;

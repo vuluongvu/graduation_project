@@ -8,7 +8,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Detection } from '../src/detections/entities/detection.entity.js';
+import {
+  Detection,
+  DetectionStatus,
+} from '../src/detections/entities/detection.entity.js';
 import { DetectionsWorker } from '../src/detections/detections.worker.js';
 import { FileStorageService } from '../src/detections/file-storage.service.js';
 import { JwtService } from '@nestjs/jwt';
@@ -46,7 +49,10 @@ describe('POST /api/v1/detections', () => {
     const { AppModule } = await import('../src/app.module.js');
     const module = await Test.createTestingModule({
       imports: [AppModule],
-    }).overrideProvider(DetectionsWorker).useValue({}).compile();
+    })
+      .overrideProvider(DetectionsWorker)
+      .useValue({})
+      .compile();
     app = module.createNestApplication();
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(
@@ -146,20 +152,100 @@ describe('POST /api/v1/detections', () => {
     const inputKey = `input_${id}.png`;
     const outputKey = `output_${id}.jpg`;
     await writeFile(join(root, inputKey), png);
-    expect((await storage.openImage(inputKey)).size).toBe(png.length);
-    const result = await storage.saveResult(inputKey, jpg);
+    expect((await storage.openInput(inputKey)).size).toBe(png.length);
+    const result = await storage.saveResult(
+      inputKey,
+      new Response(new Uint8Array(jpg)).body!,
+    );
     expect(result.outputKey).toBe(outputKey);
-    expect(await storage.saveResult(inputKey, jpg)).toEqual(result);
+    expect(
+      await storage.saveResult(
+        inputKey,
+        new Response(new Uint8Array(jpg)).body!,
+      ),
+    ).toEqual(result);
     expect(await readFile(result.path)).toEqual(jpg);
     const legacy = `${randomUUID()}.jpeg`;
     await writeFile(join(root, legacy), jpg);
-    expect((await storage.openImage(legacy)).size).toBe(jpg.length);
-    expect((await storage.saveResult(legacy, jpg)).outputKey).toBe(
-      `output_${legacy.slice(0, -5)}.jpg`,
-    );
-    expect(() => storage.openImage('../' + legacy)).toThrow();
-    expect(() => storage.openImage(outputKey)).toThrow();
+    expect((await storage.openInput(legacy)).size).toBe(jpg.length);
+    expect(
+      (
+        await storage.saveResult(
+          legacy,
+          new Response(new Uint8Array(jpg)).body!,
+        )
+      ).outputKey,
+    ).toBe(`output_${legacy.slice(0, -5)}.jpg`);
+    expect(() => storage.openInput('../' + legacy)).toThrow();
+    expect(() => storage.openInput(outputKey)).toThrow();
   }, 30000);
+
+  it.each(['video', 'image'])(
+    'only the owner can read a %s result',
+    async (kind) => {
+      const video = kind === 'video';
+      const bytes = video ? mp4 : jpg;
+      const mime = video ? 'video/mp4' : 'image/jpeg';
+      const res = await post()
+        .attach('file', bytes, video ? 'a.mp4' : 'a.jpg')
+        .expect(201);
+      const id = res.body.data.id;
+      const path = url + '/' + id;
+      const get = (suffix: string, jwt: string) =>
+        request(app.getHttpServer())
+          .get(path + suffix)
+          .auth(jwt, { type: 'bearer' });
+      await request(app.getHttpServer()).get(path).expect(401);
+      await get('', other).expect(404);
+      await get('/download', token).expect(409);
+      const detail = (await get('', token).expect(200)).body.data;
+      expect(detail.status).toBe('PENDING');
+      for (const key of ['userId', 'inputKey', 'outputKey'])
+        expect(detail).not.toHaveProperty(key);
+      const repo = db.getRepository(Detection);
+      const row = await repo.findOneByOrFail({ id });
+      const storage = app.get(FileStorageService);
+      const output = await storage.saveResult(
+        row.inputKey,
+        new Response(new Uint8Array(bytes)).body!,
+      );
+      await repo.update(
+        { id },
+        { status: DetectionStatus.COMPLETED, outputKey: output.outputKey },
+      );
+      await get('/download', other).expect(404);
+      const result = await get('/download', token)
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200)
+        .expect('Content-Type', mime);
+      expect(result.body).toEqual(bytes);
+      await storage.remove(output.path);
+      await get('/download', token).expect(404);
+    },
+    30000,
+  );
+
+  it('removes partial video output on stream failure', async () => {
+    const storage = app.get(FileStorageService);
+    const before = await readdir(root);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(mp4));
+      },
+      pull(controller) {
+        controller.error(new Error('broken stream'));
+      },
+    });
+    await expect(
+      storage.saveResult(`input_${randomUUID()}.mp4`, body),
+    ).rejects.toThrow();
+    expect(await readdir(root)).toEqual(before);
+  });
 
   it('rejects invalid requests and cleans up on foreign key failure', async () => {
     const before = await readdir(root);

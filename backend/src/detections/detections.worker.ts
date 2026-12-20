@@ -31,9 +31,9 @@ export class DetectionsWorker
   ) {}
 
   async onApplicationBootstrap() {
-    // Chỉ chạy một instance backend. Khi khởi động lại, nhận lại ảnh bị bỏ dở.
+    // Chỉ chạy một instance backend. Khi khởi động lại, nhận lại tác vụ bị bỏ dở.
     await this.repository.update(
-      { mediaType: MediaType.IMAGE, status: DetectionStatus.PROCESSING },
+      { status: DetectionStatus.PROCESSING },
       { status: DetectionStatus.PENDING },
     );
     this.running = this.poll();
@@ -50,7 +50,7 @@ export class DetectionsWorker
     try {
       if (await this.processNext()) delay = 0;
     } catch (error) {
-      this.logger.error('Không thể cập nhật hàng đợi ảnh', error);
+      this.logger.error('Không thể cập nhật hàng đợi', error);
     }
     // Chỉ hẹn lượt tiếp theo sau khi lượt hiện tại đã kết thúc.
     if (!this.stopped) {
@@ -62,17 +62,16 @@ export class DetectionsWorker
 
   async processNext() {
     const pending = {
-      mediaType: MediaType.IMAGE,
       status: DetectionStatus.PENDING,
     };
     const job = await this.repository.findOne({
-      select: { id: true, inputKey: true },
+      select: { id: true, inputKey: true, mediaType: true },
       where: pending,
       order: { createdAt: 'ASC', id: 'ASC' },
     });
     if (!job) return false;
 
-    // Chỉ gửi ảnh nếu chính worker này chuyển được PENDING sang PROCESSING.
+    // Chỉ gửi file nếu chính worker này chuyển được PENDING sang PROCESSING.
     const processing = { id: job.id, status: DetectionStatus.PROCESSING };
     const claim = await this.repository.update(
       { id: job.id, ...pending },
@@ -80,39 +79,68 @@ export class DetectionsWorker
     );
     if (!claim.affected) return false;
 
+    const video = job.mediaType === MediaType.VIDEO;
+    const label = video ? 'video' : 'ảnh';
     const start = Date.now();
+    // Dừng trước giới hạn chờ HTTP headers 5 phút của fetch.
+    const signal = AbortSignal.timeout(video ? 290_000 : 60_000);
     let output: { outputKey: string; path: string } | undefined;
     try {
       const form = new FormData();
       form.append(
         'file',
-        await this.storage.openImage(job.inputKey),
+        await this.storage.openInput(job.inputKey),
         job.inputKey,
       );
       const url = new URL(
-        '/predict/image',
+        video ? '/predict/video' : '/predict/image',
         this.config.getOrThrow<string>('AI_SERVICE_URL'),
       );
       const response = await fetch(url, {
         method: 'POST',
         body: form,
-        signal: AbortSignal.timeout(60_000),
+        signal,
         redirect: 'error',
       });
       if (
-        !response.ok ||
-        response.headers.get('content-type') !== 'image/jpeg'
+        response.status !== 200 ||
+        !response.body ||
+        response.headers.get('content-type') !==
+          (video ? 'video/mp4' : 'image/jpeg')
       ) {
         await response.body?.cancel();
-        throw new Error(`FastAPI không trả ảnh JPEG (HTTP ${response.status})`);
+        if (response.status === 504)
+          throw new DOMException('AI timeout', 'TimeoutError');
+        throw new Error(
+          `FastAPI không trả kết quả hợp lệ (HTTP ${response.status})`,
+        );
       }
 
-      output = await this.storage.saveResult(
-        job.inputKey,
-        Buffer.from(await response.arrayBuffer()),
-      );
+      const metrics = video
+        ? {
+            totalFrames: Number(response.headers.get('x-total-frames')),
+            processingFps: Number(response.headers.get('x-processing-fps')),
+            inferenceTimeMs: Number(
+              response.headers.get('x-inference-time-ms') ?? NaN,
+            ),
+          }
+        : null;
+      if (
+        metrics &&
+        (!Number.isSafeInteger(metrics.totalFrames) ||
+          metrics.totalFrames < 1 ||
+          !Number.isFinite(metrics.processingFps) ||
+          metrics.processingFps <= 0 ||
+          !Number.isSafeInteger(metrics.inferenceTimeMs) ||
+          metrics.inferenceTimeMs < 0)
+      ) {
+        await response.body.cancel();
+        throw new Error('Invalid video metrics');
+      }
+      output = await this.storage.saveResult(job.inputKey, response.body);
       const saved = await this.repository.update(processing, {
         status: DetectionStatus.COMPLETED,
+        ...metrics,
         outputKey: output.outputKey,
         processingTimeMs: Date.now() - start,
         completedAt: new Date(),
@@ -120,13 +148,14 @@ export class DetectionsWorker
       });
       if (!saved.affected) await this.storage.remove(output.path);
     } catch (error) {
-      this.logger.error(`Xử lý ảnh #${job.id} thất bại`, error);
+      this.logger.error(`Xử lý ${label} #${job.id} thất bại`, error);
       const failed = await this.repository.update(processing, {
         status: DetectionStatus.FAILED,
         errorMessage:
-          error instanceof Error && error.name === 'TimeoutError'
-            ? 'AI xử lý ảnh quá thời gian cho phép'
-            : 'Không thể xử lý ảnh',
+          signal.aborted ||
+          (error instanceof Error && error.name === 'TimeoutError')
+            ? `AI xử lý ${label} quá thời gian cho phép`
+            : `Không thể xử lý ${label}`,
         processingTimeMs: Date.now() - start,
         completedAt: new Date(),
       });
