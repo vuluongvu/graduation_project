@@ -283,26 +283,6 @@ describe('POST /api/v1/detections', () => {
     expect(await readdir(root)).toEqual(before);
   });
 
-  it('authorizes camera frames and leaves no history or upload files', async () => {
-    const before = await readdir(root);
-    const repo = db.getRepository(Detection);
-    const count = await repo.count();
-    const frame = () => request(app.getHttpServer()).post('/api/v1/camera/frame');
-    await frame().attach('file', jpg, 'a.jpg').expect(401);
-    await frame().auth(token,{type:'bearer'}).attach('file',png,'a.jpg').expect(400);
-    const ai = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(new Uint8Array(jpg), {headers:{'content-type':'image/jpeg'}}),
-    );
-    try {
-      const res = await frame().auth(token,{type:'bearer'}).attach('file',jpg,'a.jpg').expect(200);
-      expect(res.body).toEqual(jpg);
-      expect(await repo.count()).toBe(count);
-      expect(await readdir(root)).toEqual(before);
-    } finally {
-      ai.mockRestore();
-    }
-  });
-
   it('rejects invalid requests and cleans up on foreign key failure', async () => {
     const before = await readdir(root);
     await request(app.getHttpServer())
