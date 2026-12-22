@@ -3,14 +3,11 @@
   <button class="link" (click)="history(page)" [disabled]="busy">
     Lịch sử cá nhân
   </button>
-  <button class="link" (click)="reset(); cameraVisible = true" [disabled]="busy">Camera trực tiếp</button>
 </nav>
 @if (error) {
   <p role="alert">{{ error }}</p>
 }
-@if (cameraVisible) {
-  <app-camera [api]="api" />
-} @else if (historyVisible) {
+@if (historyVisible) {
   <div class="row">
     <h1>Lịch sử cá nhân</h1>
     <button (click)="history(page)" [disabled]="busy">Làm mới</button>

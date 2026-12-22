@@ -13,7 +13,6 @@ Nếu NestJS chạy trong Docker ở cổng 3001, dùng `npm run start:docker` t
 - GET /api/v1/detections/:id/original trả tệp gốc để so sánh khi mở lại từ lịch sử.
 - GET /api/v1/detections?page=1&limit=10 trả items và total của tài khoản hiện tại, mới nhất trước.
 - DELETE /api/v1/detections/:id trả 204 khi xóa xong. Tác vụ đang chờ hoặc đang xử lý trả 409. Sai chủ sở hữu trả 404.
-- POST /api/v1/camera/frame nhận JPEG dưới 2 MiB và trả JPEG đã đánh dấu. Chỉ bật camera trên localhost hoặc HTTPS. Angular đợi 4 giây sau mỗi kết quả trước khi gửi ảnh tiếp theo. Khi ẩn trang hoặc chuyển chức năng, camera dừng. Không tạo lịch sử.
 
 Khi xem video kết quả, chọn **Chụp khung hình** để lấy ảnh JPEG tại thời điểm hiện tại. Chọn ảnh nhỏ để tua lại. Tải ảnh cần giữ trước khi rời trang kết quả vì các ảnh chỉ tồn tại trong phiên xem.
 
@@ -25,4 +24,4 @@ Các đường dẫn bên dưới dùng tiền tố /api/v1. Backend phải lấ
 
 ## Kiểm tra thủ công
 
-Thử 390px và 1280px. Đăng ký, đăng xuất, đăng nhập lại, chọn tệp sai định dạng rồi ảnh và video hợp lệ. Kiểm tra trạng thái, so sánh, chụp khung hình, tải tệp, mở lại từ lịch sử, phân trang và xác nhận xóa. Dùng hai tài khoản để kiểm tra quyền truy cập. Thử cả trường hợp từ chối quyền camera và tắt camera khi chuyển tab.
+Thử 390px và 1280px. Đăng ký, đăng xuất, đăng nhập lại, chọn tệp sai định dạng rồi ảnh và video hợp lệ. Kiểm tra trạng thái, so sánh, chụp khung hình, tải tệp, mở lại từ lịch sử, phân trang và xác nhận xóa. Dùng hai tài khoản để kiểm tra quyền truy cập.

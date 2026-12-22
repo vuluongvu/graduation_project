@@ -66,15 +66,6 @@ export class Api {
   detail(id: number, signal: AbortSignal) {
     return this.request<Detection>('detections/' + id, { signal });
   }
-  async camera(frame: Blob, signal: AbortSignal) {
-    const body = new FormData();
-    body.set('file', frame, 'frame.jpg');
-    const response = await this.response('camera/frame', {method: 'POST', body, signal});
-    const image = await response.blob();
-    if (image.type !== 'image/jpeg' || !image.size)
-      throw new ApiError(502, 'Không đọc được kết quả camera.');
-    return image;
-  }
   upload(file: File) {
     const body = new FormData();
     body.set('file', file);
