@@ -4,7 +4,8 @@
 /build
 
 # Local TypeORM migrations
-/src/database/migrations/
+/src/database/migrations/*
+!/src/database/migrations/1798000000000-add-refresh-token-hash.ts
 
 # TypeScript build cache
 *.tsbuildinfo

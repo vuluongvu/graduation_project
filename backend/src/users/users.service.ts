@@ -104,6 +104,18 @@ export class UsersService {
       .getOne();
   }
 
+  async setRefreshToken(userId: number, hash: string | null, previous?: string) {
+    const result = await this.userRepository.update(
+      previous ? { id: userId, refreshTokenHash: previous } : { id: userId },
+      { refreshTokenHash: hash },
+    );
+    return result.affected === 1;
+  }
+
+  findById(id: number) {
+    return this.userRepository.findOneBy({ id });
+  }
+
   // function: change password
   async changePassword(
     userId: number,
@@ -132,7 +144,7 @@ export class UsersService {
     const hashedPassword = await hashPassword(dto.newPassword);
     await this.userRepository.update(
       { id: user.id },
-      { password: hashedPassword },
+      { password: hashedPassword, refreshTokenHash: null },
     );
 
     return { message: 'Password changed successfully' };

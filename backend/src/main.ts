@@ -2,6 +2,7 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
+import { ConfigService } from '@nestjs/config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -26,7 +27,7 @@ async function bootstrap() {
 
   // enable CORS
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || '*',
+    origin: app.get(ConfigService).getOrThrow<string>('CORS_ORIGIN'),
     credentials: true,
   });
 

@@ -44,6 +44,8 @@ describe('POST /api/v1/detections', () => {
     vi.stubEnv('IMAGE_MAX_MB', '1');
     vi.stubEnv('VIDEO_MAX_MB', '2');
     vi.stubEnv('JWT_SECRET', randomUUID());
+    vi.stubEnv('JWT_REFRESH_SECRET', randomUUID());
+    vi.stubEnv('CORS_ORIGIN', 'https://app.example.org');
     vi.stubEnv('JWT_EXPIRATION', '5m');
     vi.spyOn(ThrottlerGuard.prototype, 'canActivate').mockResolvedValue(true);
     const { AppModule } = await import('../src/app.module.js');
@@ -117,6 +119,51 @@ describe('POST /api/v1/detections', () => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
+
+  it('rotates a single HttpOnly refresh cookie and revokes it on logout or password change', async () => {
+    const client = request(app.getHttpServer());
+    const auth = '/api/v1/auth/';
+    const credentials = { username: randomUUID(), password: randomUUID() };
+    const registered = await client.post(auth + 'register')
+      .send({ ...credentials, email: credentials.username + '@example.org' })
+      .expect(201);
+    ids.push(registered.body.data.userId);
+    expect(registered.body.data.refreshToken).toBeUndefined();
+    const header = registered.headers['set-cookie'][0];
+    for (const flag of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/api/v1/auth', 'Max-Age=604800']) {
+      expect(header.includes(flag)).toBe(true);
+    }
+    const first = header.split(';')[0];
+    const send = (cookie: string, path = 'refresh') => client.post(auth + path)
+      .set('X-Requested-With', 'XMLHttpRequest').set('Cookie', cookie);
+    await client.post(auth + 'refresh').set('Cookie', first).expect(403);
+    await send(first).set('Origin', 'https://other.example.org').expect(403);
+    await send('refreshToken=' + registered.body.data.accessToken).expect(401);
+    await client.get(auth + 'me').auth(first.split('=')[1], { type: 'bearer' }).expect(401);
+    const expired = app.get(JwtService).sign({ sub: registered.body.data.userId }, {
+      secret: process.env.JWT_REFRESH_SECRET, expiresIn: -1,
+    });
+    await send('refreshToken=' + expired).expect(401);
+    const attempts = await Promise.all([send(first), send(first)]);
+    expect(attempts.map(r => r.status).sort()).toEqual([200, 401]);
+    const refreshed = attempts.find(r => r.status === 200)!;
+    const second = refreshed.headers['set-cookie'][0].split(';')[0];
+    await send(first).expect(401);
+    await client.get(auth + 'me').auth(refreshed.body.data.accessToken, { type: 'bearer' }).expect(200);
+    const logout = await send(second, 'logout').expect(204);
+    expect(logout.headers['set-cookie'][0].includes('Expires=Thu, 01 Jan 1970')).toBe(true);
+    await send(second).expect(401);
+    const login = () => client.post(auth + 'login').send(credentials).expect(201);
+    const old = await login();
+    const current = await login();
+    await send(old.headers['set-cookie'][0].split(';')[0]).expect(401);
+    const newPassword = randomUUID();
+    await client.patch(auth + 'change-password')
+      .auth(current.body.data.accessToken, { type: 'bearer' })
+      .send({ currentPassword: credentials.password, newPassword, confirmPassword: newPassword })
+      .expect(200);
+    await send(current.headers['set-cookie'][0].split(';')[0]).expect(401);
+  }, 30000);
 
   const post = (jwt = token) =>
     request(app.getHttpServer()).post(url).auth(jwt, { type: 'bearer' });

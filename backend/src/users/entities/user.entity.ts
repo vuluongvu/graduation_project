@@ -23,6 +23,10 @@ export class User {
   @Column({ select: false })
   password: string;
 
+  @Exclude()
+  @Column({ type: 'char', length: 64, nullable: true, select: false })
+  refreshTokenHash: string | null;
+
   @Column({ type: 'enum', enum: Role, default: Role.USER })
   role: Role;
 
