@@ -120,6 +120,19 @@ describe('POST /api/v1/detections', () => {
     vi.unstubAllEnvs();
   });
 
+  it('only exposes the authenticated profile and disables legacy users routes', async () => {
+    const client = request(app.getHttpServer());
+    const auth = 'Bearer ' + token;
+    const target = app.get(JwtService).verify(other).username;
+    const profile = await client.get('/api/v1/auth/me').set('Authorization', auth).expect(200);
+    expect(profile.body.data.userId).toBe(ids[0]);
+    const path = '/api/v1/users/' + target;
+    await client.get(path).set('Authorization', auth).expect(404);
+    await client.put(path).set('Authorization', auth).send({ username: randomUUID() }).expect(404);
+    await client.post('/api/v1/users').set('Authorization', auth).expect(404);
+    expect(await db.getRepository('User').findOneBy({ id: ids[1] })).toMatchObject({ username: target });
+  });
+
   it('rotates a single HttpOnly refresh cookie and revokes it on logout or password change', async () => {
     const client = request(app.getHttpServer());
     const auth = '/api/v1/auth/';
