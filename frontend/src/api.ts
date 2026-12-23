@@ -66,28 +66,102 @@ export class Api {
   detail(id: number, signal: AbortSignal) {
     return this.request<Detection>('detections/' + id, { signal });
   }
-  async camera(frame: Blob, signal: AbortSignal) {
-    const body = new FormData();
-    body.set('file', frame, 'frame.jpg');
-    const response = await this.response('camera/frame', {method: 'POST', body, signal});
-    const image = await response.blob();
-    if (image.type !== 'image/jpeg' || !image.size)
-      throw new ApiError(502, 'Không đọc được kết quả camera.');
-    return image;
-  }
   upload(file: File) {
     const body = new FormData();
     body.set('file', file);
     return this.request<Detection>('detections', { method: 'POST', body });
   }
   token = '';
-  async response(path: string, options: RequestInit = {}): Promise<Response> {
+  private userId?: number;
+  private refreshing?: Promise<void>;
+
+  private clearSession() {
+    this.token = '';
+    this.userId = undefined;
+  }
+
+  private async renew() {
+    const before = this.token;
+    const data = await this.request<{ accessToken: string; userId: number }>(
+      'auth/refresh',
+      {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      },
+    );
+    if (
+      before !== this.token ||
+      !data?.accessToken ||
+      (this.userId !== undefined && this.userId !== data.userId)
+    ) {
+      throw new ApiError(401, 'Phiên đăng nhập đã thay đổi.');
+    }
+    this.token = data.accessToken;
+    this.userId = data.userId;
+  }
+
+  async restore() {
+    await this.renew();
+    return this.profile();
+  }
+
+  async logout() {
+    await this.refreshing?.catch(() => {});
+    await this.response('auth/logout', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    this.clearSession();
+  }
+
+  async response(
+    path: string,
+    options: RequestInit = {},
+    retry = true,
+  ): Promise<Response> {
     const headers = new Headers(options.headers);
-    if (this.token) headers.set('Authorization', 'Bearer ' + this.token);
-    const sentToken = this.token;
+    const publicAuth = [
+      'auth/login',
+      'auth/register',
+      'auth/google',
+      'auth/refresh',
+      'auth/logout',
+    ].includes(path);
+    const sentToken = publicAuth ? '' : this.token;
+    const owner = this.userId;
+    if (sentToken) headers.set('Authorization', 'Bearer ' + sentToken);
     const response = await fetch('/api/v1/' + path, { ...options, headers });
     if (!response.ok) {
-      if (response.status === 401 && this.token === sentToken) this.token = '';
+      if (response.status === 401 && sentToken) {
+        if (retry && this.token === sentToken) {
+          this.refreshing ??= this.renew().finally(() => {
+            this.refreshing = undefined;
+          });
+          try {
+            await this.refreshing;
+          } catch (error) {
+            if (
+              error instanceof ApiError &&
+              error.status === 401 &&
+              this.token === sentToken
+            ) {
+              this.clearSession();
+            }
+            throw error;
+          }
+          return this.response(path, options, false);
+        }
+        // A different request may already have finished refreshing this account.
+        if (
+          retry &&
+          this.token &&
+          owner !== undefined &&
+          owner === this.userId
+        ) {
+          return this.response(path, options, false);
+        }
+        if (this.token === sentToken) this.clearSession();
+      }
       const messages: Record<number, string> = {
         400: 'Dữ liệu không hợp lệ.',
         401: 'Phiên đã hết hạn. Hãy đăng nhập lại.',
@@ -106,7 +180,11 @@ export class Api {
     }
     return response;
   }
-  async download(item: Detection, signal: AbortSignal, source: 'original' | 'download' = 'download') {
+  async download(
+    item: Detection,
+    signal: AbortSignal,
+    source: 'original' | 'download' = 'download',
+  ) {
     const response = await this.response(
       'detections/' + item.id + '/' + source,
       { signal },
@@ -124,20 +202,28 @@ export class Api {
     return result.data;
   }
   async signIn(method: 'login' | 'register' | 'google', body: object) {
-    const data = await this.request<{ accessToken: string }>('auth/' + method, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
+    const data = await this.request<{ accessToken: string; userId: number }>(
+      'auth/' + method,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    });
+    );
     if (!data?.accessToken) throw new Error('Thiếu mã đăng nhập');
     this.token = data.accessToken;
+    this.userId = data.userId;
+    return this.profile();
+  }
+
+  private async profile() {
     try {
       return (await this.request<{ username: string }>('auth/me')).username;
     } catch (error) {
-      this.token = '';
+      this.clearSession();
       throw error;
     }
   }

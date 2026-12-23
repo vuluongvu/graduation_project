@@ -15,6 +15,7 @@ export class App {
   )?.content;
   googleClient?: { requestCode(): void };
   constructor() {
+    void this.restore();
     if (!this.googleId) return;
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
@@ -47,11 +48,29 @@ export class App {
     this.register = !this.register;
     this.error = '';
   }
-  logout() {
-    this.api.token = '';
-    this.username = '';
-    this.register = false;
-    this.error = '';
+  async restore() {
+    this.busy = true;
+    try {
+      this.username = await this.api.restore();
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) this.error = message(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+  async logout() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      await this.api.logout();
+      this.username = '';
+      this.register = false;
+      this.error = '';
+    } catch {
+      this.error = 'Chưa đăng xuất được. Vui lòng thử lại.';
+    } finally {
+      this.busy = false;
+    }
   }
   submit(form: HTMLFormElement) {
     const fields = new FormData(form);

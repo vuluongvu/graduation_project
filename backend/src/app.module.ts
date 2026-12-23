@@ -31,7 +31,14 @@ import { join } from 'node:path';
         DB_PASSWORD: Joi.string().allow('').required(),
         DB_NAME: Joi.string().required(),
         JWT_SECRET: Joi.string().min(32).required(),
-        JWT_EXPIRATION: Joi.string().default('24h').required(),
+        JWT_EXPIRATION: Joi.string().default('15m'),
+        JWT_REFRESH_SECRET: Joi.string()
+          .min(32)
+          .invalid(Joi.ref('JWT_SECRET'))
+          .required(),
+        CORS_ORIGIN: Joi.string()
+          .uri({ scheme: ['http', 'https'] })
+          .default('http://localhost:4200'),
         // storage root path for storing uploaded files, default to user's home directory
         STORAGE_ROOT: Joi.string().default(
           process.platform === 'win32'

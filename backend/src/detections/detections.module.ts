@@ -5,7 +5,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { mkdir } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { DetectionsController } from './detections.controller.js';
-import { CameraController } from './camera.controller.js';
 import { DetectionsService } from './detections.service.js';
 import { DetectionsWorker } from './detections.worker.js';
 import { Detection } from './entities/detection.entity.js';
@@ -30,7 +29,7 @@ import { FileStorageService, uploadLimits } from './file-storage.service.js';
       },
     }),
   ],
-  controllers: [DetectionsController, CameraController],
+  controllers: [DetectionsController],
   providers: [DetectionsService, FileStorageService, DetectionsWorker],
 })
 export class DetectionsModule {}

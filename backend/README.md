@@ -1,3 +1,11 @@
+## Phiên đăng nhập
+
+Trong `.env`, đặt `JWT_SECRET` và `JWT_REFRESH_SECRET` bằng hai khóa ngẫu nhiên khác nhau, mỗi khóa ít nhất 32 ký tự. Dùng `JWT_EXPIRATION=15m` và `CORS_ORIGIN=http://localhost:4200` khi chạy Angular local. Khi triển khai, đặt origin HTTPS chính xác, không thêm đường dẫn hoặc dấu gạch chéo cuối.
+
+Với database đã có bảng `user`, chạy `npm run build` rồi `npm run migration:run` trong backend trước khi chạy phiên bản mới. Migration thêm cột `refreshTokenHash`. Migration khởi tạo bảng của dự án hiện chỉ có ở máy phát triển.
+
+Mỗi tài khoản có một refresh token còn hiệu lực. Đăng nhập mới thay thế phiên refresh trước. Mỗi lần làm mới thành công, máy chủ cấp cookie mới hạn 7 ngày. Đăng xuất hoặc đổi mật khẩu thu hồi quyền làm mới. Access token đã cấp vẫn có hiệu lực đến khi hết hạn.
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>

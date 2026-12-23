@@ -4,7 +4,7 @@
     @if (username && api.token) {
       <div class="account-actions">
         <span>{{ username }}</span>
-        <button (click)="logout()">Đăng xuất</button>
+        <button (click)="logout()" [disabled]="busy">Đăng xuất</button>
       </div>
     } @else {
       <button (click)="toggle()" [disabled]="busy">
@@ -14,6 +14,7 @@
   </div>
 </header>
 @if (username && api.token) {
+  @if (error) { <p role="alert">{{ error }}</p> }
   <main class="wrap"><app-workspace [api]="api" /></main>
 } @else {
   <main class="wrap auth">

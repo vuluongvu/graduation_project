@@ -3,9 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
-import { UpdateUserDto } from './dto/update-user.dto.js';
 import { User } from './entities/user.entity.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -49,43 +47,6 @@ export class UsersService {
     return this.userRepository.save(user);
   }
 
-  // function: update user information
-  async updateUser(username: string, dto: UpdateUserDto): Promise<User> {
-    const user = await this.findOneUser(username);
-
-    if (dto.username && dto.username !== user.username) {
-      const existingUser = await this.userRepository.findOneBy({
-        username: dto.username,
-      });
-
-      if (existingUser) {
-        throw new ConflictException('username has already taken');
-      }
-    }
-
-    if (dto.email && dto.email !== user.email) {
-      const existingUser = await this.userRepository.findOneBy({
-        email: dto.email,
-      });
-      if (existingUser) {
-        throw new ConflictException('Email has already taken');
-      }
-    }
-
-    Object.assign(user, dto);
-    return this.userRepository.save(user);
-  }
-
-  // function: find user by username
-  async findOneUser(username: string): Promise<User> {
-    const user = await this.userRepository.findOneBy({ username });
-    if (!user)
-      throw new UnauthorizedException(
-        `Not found user with username: ${username}!`,
-      );
-    return user;
-  }
-
   // function: find user by username with password
   async findByUsernameWithPassword(username: string): Promise<User | null> {
     return this.userRepository
@@ -102,6 +63,18 @@ export class UsersService {
       .addSelect('user.password')
       .where('user.id = :id', { id })
       .getOne();
+  }
+
+  async setRefreshToken(userId: number, hash: string | null, previous?: string) {
+    const result = await this.userRepository.update(
+      previous ? { id: userId, refreshTokenHash: previous } : { id: userId },
+      { refreshTokenHash: hash },
+    );
+    return result.affected === 1;
+  }
+
+  findById(id: number) {
+    return this.userRepository.findOneBy({ id });
   }
 
   // function: change password
@@ -132,7 +105,7 @@ export class UsersService {
     const hashedPassword = await hashPassword(dto.newPassword);
     await this.userRepository.update(
       { id: user.id },
-      { password: hashedPassword },
+      { password: hashedPassword, refreshTokenHash: null },
     );
 
     return { message: 'Password changed successfully' };

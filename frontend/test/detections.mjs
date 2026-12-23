@@ -15,20 +15,6 @@ test('snapshot keeps the frame aspect ratio and encodes JPEG', async (t) => {
   assert.equal(canvas.height, 540);
   assert.equal(canvas.width, 960);
 });
-test('camera sends only the frame, uses JWT and supports cancellation', async (t) => {
-  const api = new Api();
-  api.token = 'camera-test';
-  const signal = new AbortController().signal;
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
-    assert.equal(url, '/api/v1/camera/frame');
-    assert.equal(init.signal, signal);
-    assert.equal(init.headers.get('Authorization'), 'Bearer camera-test');
-    assert.equal(init.body.get('file').type, 'image/jpeg');
-    return new Response('result', {headers:{'Content-Type':'image/jpeg'}});
-  });
-  const result = await api.camera(new Blob(['image'], {type:'image/jpeg'}), signal);
-  assert.equal(result.type, 'image/jpeg');
-});
 test('check type, extension and size', () => {
   for (const [name, type, ok] of [
     ['a.JPG', 'image/jpeg', true],
